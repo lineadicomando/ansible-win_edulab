@@ -300,14 +300,26 @@ Rufus, leaving its customisations unticked, or copy it to a Ventoy stick. The IS
 holds the account password in clear: keep it, and the sticks, safe.
 
 **With cockpit-fleet.** The playbook is not a workflow step but runs as a
-template of its own. When `fleet_store` is defined, the store takes the place of
-the storage: upload the Microsoft ISO to `win_iso/` in the store, run the
-template, download `win_iso/<name>-unattended.iso`, then remove it from the store.
-The build tree, which holds the password in clear, goes in the run's `scratch/`
-folder (`win_workman_win_iso_work_dir`), which fleet removes when the run ends,
-so a run that is canceled or killed leaves nothing in the store. The OpenSSH MSI
-is downloaded into the root of the store on each run that does not find it there.
-The template needs:
+template of its own. It knows nothing of fleet: the extra vars of the template
+point the role to the store and to the scratch folder of the run.
+
+```yaml
+win_workman_storage_path: "{{ fleet_store }}"            # or a folder of it: "{{ fleet_store }}/packages"
+win_workman_win_iso_root: "{{ fleet_store }}/win_iso"
+win_workman_win_iso_work_dir: "{{ fleet_store | dirname }}/scratch"
+win_workman_win_iso_authorized_key_file: "{{ fleet_store }}/win_iso/id_ed25519.pub"
+```
+
+Upload the Microsoft ISO to `win_iso/` in the store, run the template, download
+`win_iso/<name>-unattended.iso`, then remove it from the store. The OpenSSH MSI is
+downloaded into `win_workman_storage_path` on each run that does not find it there.
+
+**Do not leave out `win_workman_win_iso_work_dir`**: the build tree holds the password
+in clear, and by default it is made next to the output, in the store, where a run
+that is killed leaves it. In `scratch/` fleet removes it when the run ends, however
+it ends.
+
+The template also needs:
 
 - no limit, since `localhost` is not in the inventory and a limit leaves it out,
   or a limit naming `win_iso_host`;
