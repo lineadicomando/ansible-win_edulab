@@ -11,8 +11,9 @@
 #      saved, the Disconnected session logged off
 #   3. lock-on again with another title: banner updated, saved state untouched
 #   4. lock-off: notice, last username setting and logon right as before,
-#      saved state gone
-#   5. lock-off again changes nothing
+#      saved state gone, the logon screen restarted (it reads the last username
+#      setting only when it starts)
+#   5. lock-off again changes nothing, the logon screen included
 #   6. an empty win_workman_mode_interactive_logon_users is refused
 #   7. win_workman_mode_interactive_logon_users set at play level is honoured
 #   8. lock-off with an empty saved logon right unlocks with the fallback users
@@ -238,6 +239,18 @@
         fail_msg: "State: {{ lock_test_state }} - right: {{ lock_test_right }}"
 
     # 4
+    - &read_logonui
+      name: Read the logon screens
+      ansible.windows.win_powershell:
+        script: |
+          $Ansible.Changed = $false
+          $Ansible.Result = @{ ids = @(Get-Process -Name LogonUI -ErrorAction SilentlyContinue | ForEach-Object { $_.Id }) }
+      register: lock_test_logonui
+
+    - name: Keep the logon screens of the locked host
+      ansible.builtin.set_fact:
+        lock_test_logonui_locked: "{{ lock_test_logonui.result.ids }}"
+
     - name: Lock-off
       ansible.builtin.include_role:
         name: lineadicomando.win_workman.dispatcher
@@ -252,6 +265,20 @@
           - lock_test_state == lock_test_site_state
           - lock_test_right == lock_test_site_right
         fail_msg: "State: {{ lock_test_state }} - right: {{ lock_test_right }} (was {{ lock_test_site_right }})"
+
+    - *read_logonui
+
+    - name: Assert the logon screen was restarted
+      ansible.builtin.assert:
+        that:
+          - lock_test_logonui_locked | length > 0
+          - lock_test_logonui.result.ids | length > 0
+          - lock_test_logonui.result.ids | intersect(lock_test_logonui_locked) | length == 0
+        fail_msg: "LogonUI locked: {{ lock_test_logonui_locked }} - now: {{ lock_test_logonui.result.ids }}"
+
+    - name: Keep the logon screens of the unlocked host
+      ansible.builtin.set_fact:
+        lock_test_logonui_unlocked: "{{ lock_test_logonui.result.ids }}"
 
     # 5
     - name: Lock-off again
@@ -268,6 +295,13 @@
           - lock_test_state == lock_test_site_state
           - lock_test_right == lock_test_site_right
         fail_msg: "State: {{ lock_test_state }} - right: {{ lock_test_right }}"
+
+    - *read_logonui
+
+    - name: Assert the logon screen was left alone
+      ansible.builtin.assert:
+        that: lock_test_logonui.result.ids == lock_test_logonui_unlocked
+        fail_msg: "LogonUI before: {{ lock_test_logonui_unlocked }} - now: {{ lock_test_logonui.result.ids }}"
 
     # 6
     - name: An empty list of users is refused
