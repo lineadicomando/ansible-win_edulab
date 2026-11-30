@@ -1,6 +1,8 @@
 # CLAUDE.md
 
 Directives for the agent. Conversation in Italian; code, docs and commits in English.
+Start of a session: `git pull` here and in the collection, then the open work (last
+section).
 
 ## 1. Scope: development, not operations
 

@@ -350,7 +350,7 @@ Variables in `vault.yaml`:
 ansible-galaxy collection install -r requirements.yaml -p .
 ```
 
-Collections are installed from the `main` branch of their respective Git repositories into `./ansible_collections/` (gitignored).
+The collection is installed from the tag pinned in `requirements.yaml` into `./ansible_collections/` (gitignored).
 
 ### 5. Customize the inventory
 

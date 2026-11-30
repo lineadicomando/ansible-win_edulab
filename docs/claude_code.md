@@ -15,7 +15,7 @@ The skills located in `.claude/skills/` are loaded by Claude Code when a user's 
 | `win-edulab-test-vms` | Building, starting, reverting and snapshotting the test VMs |
 | `win-edulab-vm-gui` | Screenshots, clicks and typing on a test VM's desktop |
 | `win-workman-task-syntax` | Task strings and the dispatcher |
-| `win-workman-schema` | Package schema variables |
+| `win-workman-schema` | Package schema templates and mistakes |
 | `win-workman-new-role` | Adding a software role to win_workman |
 | `win-workman-pkg-utils` | `pkg_utils` task includes |
 | `win-workman-pkg-update` | Bumping a package role to a newer upstream version |

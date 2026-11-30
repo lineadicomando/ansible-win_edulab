@@ -25,15 +25,15 @@ playbook below, then to the template that runs it on the inventory wanted
 | `shutdown.yaml` | shuts them down and waits until they are off | |
 | **Maintenance** | | |
 | `maint_lock.yaml` | maintenance mode: logs users off, logons restricted, a notice on the logon screen | title, text, force logoff |
-| `maint_unlock.yaml` | gives back what `maint_lock` saved | |
+| `maint_unlock.yaml` | gives back what `maint_lock` saved; the user list is back on the logon screen without a restart | |
 | `maint_chkdsk.yaml` | online disk check, no restart | |
 | `maint_wim_scan.yaml` | DISM /ScanHealth of the component store | fail on repairable |
 | `maint_wim_repair.yaml` | DISM /RestoreHealth: long, up to an hour a PC | source |
-| `maint_sfc.yaml` | sfc /scannow | restart first |
+| `maint_sfc.yaml` | sfc /scannow, says which files it repaired; restarts a PC with a reboot pending, and again when the repair needs it | `win_workman_restart`: false avoids both restarts |
 | `maint_optimize.yaml` | what Windows does by media type: retrim on SSDs, analysis *and* defragmentation on HDDs (long); there is no analysis alone | `win_workman_optimize_defrag`: defragment SSDs too (not recommended); false does not spare HDDs |
 | **Windows Update** | | |
 | `wu_scan.yaml` | lists the updates offered, changes nothing | |
-| `wu_run.yaml` | installs updates of a profile: security, full, upgrades | `wu_profile` |
+| `wu_run.yaml` | installs updates of a profile: security, full, upgrades; fails a PC where an update reported as installed was not applied | `wu_profile` |
 | `wu_optional.yaml` | the optional ones: feature update, preview cumulative, drivers | `wu_categories` |
 | `wu_pause.yaml`, `wu_resume.yaml` | pause or resume Windows Update | `wu_pause_for` |
 | **Information** | | |
@@ -60,8 +60,8 @@ strings joined by commas: `chrome,vscode`, `firefox-off`, `wol,openssh-harden`.
   proposing a change, and to compare after it.
 - **Narrow the hosts** to those that need it (the limit of the launch): a
   group (`students`, `teachers`) or some PCs, not a whole lab by default.
-- **Users see it.** `maint_lock`, `maint_restart`, `shutdown`, `wu_run` and
-  `wu_optional` log users off or restart PCs: not during lessons unless the
+- **Users see it.** `maint_lock`, `maint_restart`, `maint_sfc`, `shutdown`, `wu_run`
+  and `wu_optional` log users off or restart PCs: not during lessons unless the
   person says so. A lock is always paired with an unlock.
 - **Long runs.** Windows Update and DISM repair take tens of minutes and
   restart the PCs: launch, then follow the run (its result tells host by

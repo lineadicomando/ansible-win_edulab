@@ -56,8 +56,9 @@ Keep screenshots few and named after the step; they stay in `/tmp/vmgui/`.
 
 ## Practical notes (Windows 11)
 
-- Logon: the first key only lifts the lock screen. Send `KEY_ENTER`, wait 3 s, then
-  `vault ... --enter`; typed too early, the password is wrong.
+- Logon: the first key only lifts the lock screen, which comes back after a minute or so.
+  Send `KEY_ENTER`, wait 3 s, `shot`, then `vault ... --enter`; typed too early, the
+  password is wrong (and Enter in an empty field shows the same message).
 - Logging on as another user: on the logon screen pick "Altro utente" (Other user) or
   the account tile, then type `SCHOOL\student-alice` with `type`, then the password with
   `vault`.

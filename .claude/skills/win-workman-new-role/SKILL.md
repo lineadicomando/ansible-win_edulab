@@ -47,101 +47,13 @@ tasks/
 
 ## Step 1 — vars/main.yaml (schema definition)
 
-### Simple role (registry installer, single arch)
+The template, the portable and 32/64-bit variants, and the per-user (`usr`) block are in
+**win-workman-schema**. Set `role:` always: hooks are resolved through it. Head the file
+with a comment block naming homepage and download page.
 
-```yaml
-# ==============================================================================
-#  Software Information:
-#      - Name:        <Display Name>
-#      - Homepage:    https://...
-#      - Download:    https://...
-# ==============================================================================
----
-win_workman_<schema>_schema:
-  name: <Display Name>
-  package:
-    setup_file: <installer-filename.exe>
-    searchName: "<Registry uninstall display name>"
-    version: "<x.y.z>"
-    provider: registry          # registry (default) or portable
-    install_args:
-      - /VERYSILENT             # Inno Setup / NSIS silent flags
-    uninstall_args:
-      - /VERYSILENT
-  files:
-    - filename: <installer-filename.exe>
-      url: https://...
-      checksum: sha256:<hex>
-  shortcuts: []                 # omit or leave empty if none needed
-```
-
-Add `role: lineadicomando.win_workman.<schema>` inside the schema dict when the role uses
-install/uninstall hooks — that field is how `pkg_utils` finds the hook task files. Most
-roles in the catalog carry it anyway; it costs nothing and keeps hooks available later.
-
-> **`searchName`** must match the `DisplayName` value in the Windows Uninstall registry key — verify with `Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*' | Select DisplayName,DisplayVersion`.
-
-### Portable role (7-Zip extraction)
-
-```yaml
-win_workman_<schema>_schema:
-  name: <Display Name>
-  package:
-    provider: portable
-    portable_dir: <FolderName>  # relative to win_workman_portable_path
-  files:
-    - filename: archive.7z
-      url: https://...
-      checksum: sha256:<hex>
-      extract: 7z
-      dest_dir: <FolderName>
-  shortcuts:
-    - description: "<App Name>"
-      src: "%ProgramFiles%\\..\\app.exe"
-      dest: '%Public%\Desktop\<App Name>.lnk'
-      icon: "%ProgramFiles%\\..\\app.exe,0"
-      directory: "%ProgramFiles%\\...\\"
-```
-
-### Architecture-aware role (32/64-bit)
-
-```yaml
-# Computed arch from task argv
-win_workman_<schema>_arch: >-
-  {{
-    "32bit" if (
-      "32bit" in (win_workman_task_argv | default([]))
-    ) else "64bit"
-  }}
-
-win_workman_<schema>_setup_filename:
-  64bit: app64.msi
-  32bit: app32.msi
-
-win_workman_<schema>_schema:
-  name: <Display Name>
-  package:
-    setup_file: "{{ win_workman_<schema>_setup_filename[win_workman_<schema>_arch] }}"
-    searchName: "<Registry Display Name>"
-    version: "<x.y.z>"
-    provider: registry
-    install_args: [/quiet]
-    uninstall_args: [/quiet]
-  files:
-    - filename: "{{ win_workman_<schema>_setup_filename[win_workman_<schema>_arch] }}"
-      url: "{{ win_workman_<schema>_url[win_workman_<schema>_arch] }}"
-      checksum: "{{ win_workman_<schema>_checksum[win_workman_<schema>_arch] }}"
-```
-
-### Per-user role (installer that only installs into the calling user's profile)
-
-Symptom: run elevated over SSH it lands in `C:\Users\maint\AppData\Local\Programs` with an
-HKCU uninstall key (Inno Setup `PrivilegesRequired=lowest`, many Electron apps). Give the
-schema a `usr` block instead of (or besides) `package`, and `default_action: usr` if it has
-no `package`. Field reference: **win-workman-schema**, section *The `usr` block*. `zed` is
-the worked example; `tasks/main.yaml` is the simple dispatcher below, unchanged. In
-`meta/mcp.yaml` write a `notes` line saying it is per-user (`install_scopes` is derived
-automatically by the MCP server).
+A per-user installer, run elevated over SSH, lands in the Ansible user's
+`AppData\Local\Programs` with an HKCU uninstall key (Inno `PrivilegesRequired=lowest`, many
+Electron apps): that package needs `usr`, and a `notes` line in `meta/mcp.yaml` saying so.
 
 ---
 
@@ -271,23 +183,26 @@ on `chrome`, plus `after_install` and `after_uninstall`.
 ```yaml
 ---
 galaxy_info:
-  author: lineadicomando
-  description: win_workman <schema> role
-  license: MIT
-  min_ansible_version: "2.15"
+  author: Alessandro Gagliano <alessandro.gagliano@lineadicomando.it>
+  license: GPL-3.0-or-later
+  role_name: <schema>
+  description: "<Display Name> package management"
+  min_ansible_version: "2.20"
   platforms:
     - name: Windows
-      versions: ["all"]
-dependencies: []
+      versions:
+        - all
+dependencies:
+  - role: lineadicomando.win_workman.pkg_utils
+allow_duplicates: true
 ```
 
 ---
 
 ## Step 4 — meta/mcp.yaml
 
-This is what the `get_role_info` MCP tool reads. 77 of the roles have one; a role without
-it is invisible to anyone asking "what options does `<schema>` have". Only needed for
-roles with custom actions or user-facing defaults, but cheap to write.
+Read by `get_role_info` and by `tools/fleet_skills.py`; every role has one. Quote a text
+that contains `: `.
 
 ```yaml
 ---
@@ -318,11 +233,6 @@ instead. Update `docs/index.md` to add the role to the catalog table.
 
 Then run `python3 tools/fleet_skills.py` in the collection: it regenerates the
 cockpit-fleet skill catalog from the manifests, and CI fails when it is stale.
-
----
-
-For the full list of `schema.package` fields and what each one does, see
-**win-workman-schema** — it is not repeated here.
 
 ---
 

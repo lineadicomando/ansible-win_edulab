@@ -48,34 +48,10 @@ prompt for credentials:
 ansible-playbook -l teacher playbooks/win_wm.yaml -e '{"todo":"openssh-harden"}'
 ```
 
-### SSH access for manual verification
+### Looking at the host
 
-Addresses and user names are **not** listed here: they live in the inventory and
-change when a lab is retargeted. Read them at use time.
-
-Preferred — the `win-edulab` MCP server, which returns only hosts, IPs and MACs:
-
-```
-get_inventory(inventory="school")
-```
-
-Or from the inventory, selecting just the field you need:
-
-```bash
-ansible-inventory -i inventories/<inv> --host <host> | jq -r '.ansible_host, .ansible_user'
-```
-
-Filter the output as shown. A bare `ansible-inventory --host` renders the vaulted
-variables too and prints lab passwords in clear text on the terminal.
-
-Then connect:
-
-```bash
-ssh <ansible_user>@<ansible_host>
-```
-
-The remote temp directory used by `copy` is `ansible_remote_tmp` in the same output,
-not a fixed `C:\Windows\Temp\ansible`.
+`run_powershell`; addresses and accounts come from `get_inventory`. Never print a bare
+`ansible-inventory --host`: it renders the vaulted passwords in clear text.
 
 ---
 
@@ -119,18 +95,6 @@ under test.
 > with `cleanup_registry_key: true` deletes that entry whether or not the uninstall
 > finished. `embarcadero_devcpp` passed steps 9 and 10 while leaving 5862 files
 > (406 MB) on disk. Verify with `run_powershell`, not with `info`.
-
-### Example commands (chrome)
-
-```bash
-ansible-playbook -l teacher playbooks/win_wm.yaml -e '{"todo":"chrome-info"}'
-ansible-playbook -l teacher playbooks/win_wm.yaml -e '{"todo":"chrome-download"}'
-ansible-playbook -l teacher playbooks/win_wm.yaml -e '{"todo":"chrome-copy"}'
-ansible-playbook -l teacher playbooks/win_wm.yaml -e '{"todo":"chrome"}'
-ansible-playbook -l teacher playbooks/win_wm.yaml -e '{"todo":"chrome-on"}'
-ansible-playbook -l teacher playbooks/win_wm.yaml -e '{"todo":"chrome-is_present"}'
-ansible-playbook -l teacher playbooks/win_wm.yaml -e '{"todo":"chrome-off"}'
-```
 
 ---
 
@@ -178,20 +142,6 @@ For a full lifecycle test that can be re-run cleanly, follow this structure:
 
 ---
 
-## What each action tests
-
-| Action | What to verify |
-|--------|---------------|
-| `info` | Returns `win_workman_is_present` and `win_workman_installed_version`; `changed=false` always |
-| `download` | File appears in `win_workman_storage_path` on controller; target not touched |
-| `copy` | File appears in `C:\Windows\Temp\ansible` on target; not installed |
-| `on` | Software installed; registry entry present; shortcuts created if defined |
-| `on` (repeat) | `changed=false`; version not downgraded |
-| `is_present` | Play continues if installed; fails with clear message if absent |
-| `off` | Software removed; cleanup_paths removed; shortcuts removed. Confirm on the filesystem — `info` alone can report absent while the install tree survives |
-
----
-
 ## Testing a per-user (`usr`) role
 
 `tests/usr_zed.yaml` is the template (needs `tests/requirements.yaml` installed): it imports `tests/samba_dc.yaml` (baseline revert of the DC
@@ -216,10 +166,10 @@ restart → agent log `end exit=0` → `usr-info` → `usr-off` + `usr-apply` �
 
 ## Troubleshooting
 
-- **`is_present` fails unexpectedly after `on`** — check `product_id` / `detect_display_name`
-  in the schema; the registry detection may not match the installed entry.
-- **`off` does not remove the package** — verify `uninstall_product_id` or
-  `uninstall_display_name` in the schema matches the actual registry value (use `info` to read it).
+- **`is_present` fails unexpectedly after `on`** — `searchName` does not match the
+  installed entry.
+- **`off` does not remove the package** — read the entry with `info`: several matches need
+  `product_id` or `version_like`.
 - **`off` reports `changed=true` but the files are still there** — the installer is
   NSIS. Its `Uninstall.exe` relaunches itself from `%TEMP%` and exits rc 0 at once, so
   `win_package` calls it done and the detached child dies with the Ansible session.
@@ -232,6 +182,7 @@ restart → agent log `end exit=0` → `usr-info` → `usr-off` + `usr-apply` �
   leftovers persist with the flag already set, poll for the worker process (`Un_A`,
   `uninstall`) in an `after_uninstall_ps_script` before judging the result — the
   `redpanda_cpp` role carries that pattern.
-- **`download` re-downloads every run** — `checksum` field in the schema is missing or wrong.
+- **`download` re-downloads every run** — the checksum is wrong (without one it only
+  fetches a newer remote file).
 - **`copy` fails** — `win_workman_remote_tmp` dir does not exist or WinRM/SSH not accessible;
   run `openssh-harden` task first and confirm connectivity with `ssh maint@<ip>`.

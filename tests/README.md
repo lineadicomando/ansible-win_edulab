@@ -35,7 +35,7 @@ runs, and asserts every step: a green run is a passing test.
 |---|---|---|
 | `wf_step.yaml` | The shared body of the playbooks as workflow steps: hosts that do not answer, hosts that fail, `wf_tolerant`, what is passed on; `maint_lock`, `maint_unlock` and `wf_report` on top of it | one Windows |
 | `deploy.yaml` | A deployment playbook (`-e pb=veyon`, `seb_classroom`, `lab_coding`, `lab_cad`) installs what it lists | `win_managed`, or `-e test_hosts=` |
-| `lock.yaml` | `lock`: on/off give back notice, last username setting and logon right; repeated calls, fallback users, reset | one Windows |
+| `lock.yaml` | `lock`: on/off give back notice, last username setting, logon right and user list (logon screen restarted); repeated calls, fallback users, reset; about 40 minutes | one Windows |
 | `autoshutdown.yaml` | `autoshutdown`: schedule forms, validation, off; the task fires daily and weekly, and not on other days | one to three Windows |
 | `shutdown_wait.yaml` | `shutdown` waits for the host to go offline, fails on a cancelled shutdown, returns at once with `win_workman_shutdown_wait=false` or `shutdown-no_wait`; no revert | one Windows |
 | `shutdown_if_nouser.yaml` | `shutdown-if-nouser`: stays on with an Active or Disconnected session, shuts down without | one Windows |

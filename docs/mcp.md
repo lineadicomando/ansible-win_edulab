@@ -193,32 +193,10 @@ The playbook runs on `hosts: all` and the tool narrows it with `-l`. The default
 still has only the old name); `all` would also reach the domain
 controller and has to be asked for explicitly.
 
-#### Task format
-
-```
-<role>[-<action>]
-```
-
-The action is optional; omitting it defaults to `on` (install/enable).
-
-| Action | Effect |
-|--------|--------|
-| `on` | Install / enable (default) |
-| `off` | Uninstall / disable |
-| `info` | Report current state; never changes anything |
-| `download` | Download installer to controller cache only |
-| `copy` | Copy installer to remote temp dir; do not install |
-| `is_present` | Fail the play if the software is not installed |
-
-Examples: `chrome`, `chrome-off`, `chrome-info`, `chkdsk`, `sfc`, `wim-check`.
-
-#### Available roles
-
-Roles are read dynamically from `ansible_collections/lineadicomando/win_workman/roles/`
-at server startup, so the list reflects whatever version of the collection is installed.
-Typical roles include: `chrome`, `firefox`, `edge`, `brave`, `libreoffice`, `gimp`,
-`inkscape`, `vscode`, `python310`–`python314`, `zoom`, `vlc`, `veyon`, `p7zip`,
-`chkdsk`, `sfc`, `wim`, `wu`, `restart`, `shutdown`, `wol`, `openssh`, …
+A task is `<role>[-<action>]`, the action defaulting to the role's own (`on` for a
+package): the actions are in the collection's `docs/architecture.md`, and
+`get_role_info` gives those of one role. The roles are read from the installed
+collection at server startup. Several tasks run in sequence.
 
 #### The `preview` flag
 
@@ -239,22 +217,6 @@ Response:
   No command executed.
 ```
 
-#### Multiple tasks
-
-Pass multiple tasks in a single call to run them sequentially:
-
-```json
-{ "t": ["chkdsk", "sfc", "wim-check"], "l": "teacher" }
-```
-
-This translates to:
-
-```bash
-ansible-playbook lineadicomando.win_workman.win_workman \
-  -i inventories/school/hosts.yaml -l teacher \
-  -e '{"t": "chkdsk,sfc,wim-check"}'
-```
-
 ---
 
 ### `run_playbook`
@@ -273,10 +235,7 @@ the `win_workman` role (e.g. `veyon`, `wol`, `seb_classroom`, `autologon`).
 | `forks` | integer | no | — | Hosts worked on in parallel (`-f`); omitted, Ansible's configured value applies (5 by default) |
 | `background` | boolean | no | `false` | Return a run id instead of waiting; follow with `wait_run` or `run_status` |
 
-**Available playbooks:** `autologon`, `domain_join`, `gcpw`, `lab_cad`, `lab_coding`,
-`maintenance`, `seb_classroom`, `shutdown`, `veyon`, `win_iso_build`, `win_wm`, `wol`.
-
-Names resolve against `playbooks/` only: playbooks in `local/` must be run with
+The playbooks are listed in [playbooks.md](playbooks.md). Names resolve against `playbooks/` only: playbooks in `local/` must be run with
 `ansible-playbook local/<name>.yaml`.
 
 ---
@@ -521,19 +480,7 @@ shell before launching Claude Code.
 
 ### Relative path in args does not resolve
 
-If `.mcp.json` uses a relative `args` path and the server fails to find `server.py`,
-switch to an absolute path:
-
-```json
-{
-  "mcpServers": {
-    "win-edulab": {
-      "command": "python3",
-      "args": ["/absolute/path/to/ansible-win_edulab/mcp/server.py"]
-    }
-  }
-}
-```
+Use an absolute path to `server.py` in `.mcp.json`.
 
 ---
 
@@ -551,56 +498,5 @@ mcp/
 └── requirements.txt    # The same dependencies, for pip install -r
 ```
 
-### `ansible_runner.py`
-
-- `build_playbook_command(playbook, l, e, inventory)` — builds a playbook command list
-- `run_command(cmd, label, notify, timeout, env)` — runs the command, tees its output to
-  `logs/` line by line, returns the combined stdout/stderr plus the log path
-- `run_raw(cmd, label, notify, timeout, env, redact)` — the same, returning the
-  `RunResult` for a caller that renders the output itself
-- `start_run(cmd, label, env, redact)` — starts the command in the background and
-  returns its log path
-- `run_status(run, since_line, max_lines)` / `wait_run(run, timeout, since_line,
-  max_lines, notify)` — read a run's log now, or once it ends
-
-The `run_tasks` tool documented above belongs to the `win-workman` MCP server, which
-lives in its collection and keeps its own command builder.
-
-### `runlog.py`
-
-- `run_logged(cmd, root, label, timeout, on_line, path, env, redact)` — runs a command
-  with its output written to `logs/<timestamp>-<label>.log` as it arrives, and
-  `logs/latest.log` repointed at it; returns a `RunResult` (output, return code, log
-  path, timed out). `run_logged_async` is the same for the event loop, with progress
-  notifications
-- `start_logged(cmd, root, label, ...)` — starts a logged run in the background
-- `read_log(root, run, since_line, max_lines)` — a run's output so far and whether it
-  has ended; behind the `run_status` tool
-- `await_run(root, run, timeout, ...)` — polls a run's log until it ends, reporting
-  progress as it goes; behind the `wait_run` tool
-- `done_path(log_path)` — the `<log>.done` sentinel, written once the log is flushed
-
-### `adhoc.py`
-
-- `build_powershell_command(script, l, inventory, ...)` — an `ansible -m win_powershell`
-  command list; module arguments are passed as JSON, so a script survives quotes, `$`
-  and newlines intact, and a script containing Jinja delimiters is wrapped in
-  `{% raw %}`
-- `resolve_hosts(l, inventory)` — the hosts a pattern selects, for sizing a command
-  before running it; exclusions are ignored, so the count errs high
-- `secret_values(sensitive_parameters)` — the values the run must keep out of its log
-- `summarise(text)` — folds ad-hoc output into per-host blocks, collapsing hosts that
-  answered alike
-
-### `preflight.py`
-
-- `preflight(inventory)` — what is missing before a run can work: unknown inventory,
-  absent `hosts.yaml`, an uninitialised vault, a missing vault password file, an SSH
-  key referenced by `group_vars` that does not exist. An empty list means ready
-
-### `inventory.py`
-
-- `load_inventory(inventory)` — loads and parses a `hosts.yaml` into `{hosts, groups}`
-- `list_inventories()` — returns sorted directory names under `inventories/`
-- `list_roles()` — returns sorted role names from the installed `win_workman` collection,
-  excluding internal roles (`dispatcher`, `pkg_utils`)
+`runlog.py` is kept byte-identical with the copy in the win_workman collection
+(`mcp/runlog.py`), whose server has its own command builder.

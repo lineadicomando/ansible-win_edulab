@@ -1,6 +1,7 @@
 ---
 # System File Checker (sfc /scannow): scans and repairs the protected system
-# files. Restarts first a host with a reboot pending (win_workman_restart).
+# files. Restarts a host with a reboot pending before the scan, and after it when
+# the repair completes at the next boot (win_workman_restart).
 #
 # Survey: win_workman_restart (bool, true)
 # Passes on: wf_hosts, wf_unreachable, wf_failed (see tasks/wf_step.yaml)

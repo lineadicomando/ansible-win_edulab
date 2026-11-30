@@ -77,18 +77,7 @@ see the **win-edulab-mcp** skill.
 
 ---
 
-## Available playbooks
-
-The catalogue, the `wf_*` variables and example workflows for cockpit-fleet
-are in `docs/playbooks.md`. In short:
-
-| Group | Playbooks |
-|---|---|
-| Power | `wol`, `maint_restart`, `shutdown` |
-| Maintenance | `maint_lock`, `maint_unlock`, `maint_chkdsk`, `maint_wim_scan`, `maint_wim_repair`, `maint_sfc`, `maint_optimize`; `maintenance` (all in one run, for the CLI) |
-| Windows Update | `wu_scan`, `wu_run`, `wu_optional`, `wu_pause`, `wu_resume`, `wu_sync_ui` |
-| Information | `sysinfo`, `wf_report` (last step of a workflow, on localhost) |
-| Software / config | `software`, `win_wm`, `lab_cad`, `lab_coding`, `veyon`, `domain_join`, `gcpw`, `autologon`, `seb_classroom`, `win_iso_build` |
+The catalogue, the `wf_*` variables and example workflows: `docs/playbooks.md`.
 
 ---
 
@@ -131,19 +120,6 @@ Files in `tests/` chain multiple plays with `import_playbook`:
 | `wf_tolerant` | Step succeeds even when hosts fail; set on workflow step templates |
 | `wf_connect_timeout` | Seconds the gate waits for each host (30) |
 | `win_workman_*` | Role-specific configuration variables |
-
----
-
-## Running against a non-default inventory
-
-```bash
-ansible-playbook playbooks/win_wm.yaml \
-  -i inventories/<lab>/hosts.yaml \
-  -l students \
-  -e "todo=chrome"
-```
-
-The default inventory is `school` (from `ansible.cfg`). Always specify `-i inventories/<lab>/hosts.yaml` for all other labs.
 
 ---
 
