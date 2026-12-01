@@ -1,0 +1,5 @@
+# Expressions allowed in task names (tools/check_task_names.py). Only what the code that
+# includes the file always sets and what is the same on every host of the run.
+autoshutdown_test_scenario
+usr_test_user
+wf_test_playbook

@@ -37,6 +37,10 @@ chain, and imports the shared body `playbooks/tasks/wf_step.yaml`:
           - "<task>"
 ```
 
+Names of plays, blocks and tasks are plain text: `wf_failed` carries the name of the
+failed task, and a template in it shows the value of the first host
+(`tools/check_task_names.py playbooks tests`, in CI).
+
 `wf_step.yaml` adds a reachability gate, a block whose rescue records the hosts
 that fail, `set_stats` of `wf_hosts`/`wf_unreachable`/`wf_failed`, and — unless
 `wf_tolerant` is true — fails those hosts at the end, so a run by hand fails as

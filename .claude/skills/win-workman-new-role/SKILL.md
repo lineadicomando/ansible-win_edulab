@@ -59,6 +59,9 @@ Electron apps): that package needs `usr`, and a `notes` line in `meta/mcp.yaml` 
 
 ## Step 2 — tasks/main.yaml
 
+Task names: plain text, except the expressions of the collection's
+`tools/task_names_allowed.txt` (never a host value, never in a block name).
+
 ### Simple role (no custom actions, no hooks)
 
 ```yaml

@@ -30,8 +30,12 @@ Standard Jinja and Ansible filters are assumed known; this is what costs time he
   variable in single quotes (`prefix: 'HKLM:\ANSIBLE\'`) and use the variable; in a regex
   avoid `\b` (`'($|[^0-9A-Za-z])'`). Compare `DOMAIN\user` with a regex, `.` for the
   backslash.
-- **Task names are templated**: an undefined variable there is a warning and a garbled
-  name; `--user` does not define `ansible_user`.
+- **Task names are templated once**, with the variables of the first host and even when
+  the task is skipped: an undefined variable is a warning and a garbled name, in the name
+  of a block or play an error. Names of blocks and plays stay plain; those of tasks use
+  only what `tools/task_names_allowed.txt` lists (`tools/check_task_names.py`, in CI).
+- **`--user` defines `ansible_user` late**: in task arguments, `when` and include `vars`,
+  not in names nor in `loop` (copy it with `set_fact` first).
 - **`match` anchors at the start only**, `search` anywhere; `is true` matches only the
   boolean.
 - **Variable precedence**: play `vars:` rank below a role's `vars/main.yaml`; only `-e` or
