@@ -78,7 +78,7 @@
     wf_host_state: "{{ 'unreachable' if _wf_gate is failed else 'ok' }}"
     wf_host_error: "{{ (wf_step ~ ': unreachable, ' ~ (_wf_gate.msg | default(''))) if _wf_gate is failed else '' }}"
 
-- name: "Run the step: {{ wf_step }}"
+- name: Run the step
   when:
     - wf_host_state == 'ok'
     - wf_step_tasks | default([]) | length > 0

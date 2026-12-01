@@ -54,14 +54,14 @@
 
     # Before the host gets its notice: a legal notice holds autologon at the
     # logon screen until someone confirms it
-    - name: Log on as {{ ansible_user }}
+    - name: Log on with the account of Ansible
       ansible.builtin.include_role:
         name: lineadicomando.win_workman.dispatcher
       vars:
         win_workman_autologon_restart: true
         win_workman_tasks: [autologon-on]
 
-    - name: Wait for the desktop of {{ ansible_user }}
+    - name: Wait for the desktop of that account
       ansible.windows.win_powershell:
         script: |
           param([string]$User, [int]$TimeoutSec)

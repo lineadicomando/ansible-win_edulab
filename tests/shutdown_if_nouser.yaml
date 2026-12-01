@@ -70,14 +70,14 @@
         that: win_workman_user_sessions | length == 0
         fail_msg: "Unexpected sessions: {{ win_workman_user_sessions }}"
 
-    - name: Log on as {{ ansible_user }}
+    - name: Log on with the account of Ansible
       ansible.builtin.include_role:
         name: lineadicomando.win_workman.dispatcher
       vars:
         win_workman_autologon_restart: true
         win_workman_tasks: [autologon-on]
 
-    - name: Wait for the desktop of {{ ansible_user }}
+    - name: Wait for the desktop of that account
       ansible.windows.win_powershell:
         script: |
           param([string]$User, [int]$TimeoutSec)
@@ -103,7 +103,7 @@
 
     # Checked before shutdown-if-nouser too, so a helper that misses the
     # session fails here instead of shutting the host down under the test
-    - name: List sessions after the logon of {{ ansible_user }}
+    - name: List sessions after the logon
       ansible.builtin.include_role:
         name: lineadicomando.win_workman.pkg_utils
         tasks_from: user_sessions
