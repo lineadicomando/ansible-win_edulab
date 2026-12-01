@@ -28,9 +28,10 @@ playbook below, then to the template that runs it on the inventory wanted
 | `maint_unlock.yaml` | gives back what `maint_lock` saved; the user list is back on the logon screen without a restart | |
 | `maint_chkdsk.yaml` | online disk check, no restart | |
 | `maint_wim_scan.yaml` | DISM /ScanHealth of the component store | fail on repairable |
-| `maint_wim_repair.yaml` | DISM /RestoreHealth: long, up to an hour a PC | source |
+| `maint_wim_repair.yaml` | DISM /RestoreHealth: long, up to an hour a PC | source, or `wim_repair_image` (skill win-edulab-wim-repair) |
 | `maint_sfc.yaml` | sfc /scannow, says which files it repaired; restarts a PC with a reboot pending, and again when the repair needs it | `win_workman_restart`: false avoids both restarts |
 | `maint_optimize.yaml` | what Windows does by media type: retrim on SSDs, analysis *and* defragmentation on HDDs (long); there is no analysis alone | `win_workman_optimize_defrag`: defragment SSDs too (not recommended); false does not spare HDDs |
+| `uup_wim_build.yaml` | an image for that repair, built on a Windows PC set apart (skill win-edulab-wim-repair) | host, build, action |
 | **Windows Update** | | |
 | `wu_scan.yaml` | lists the updates offered, changes nothing | |
 | `wu_run.yaml` | installs updates of a profile: security, full, upgrades; fails a PC where an update reported as installed was not applied | `wu_profile` |

@@ -100,6 +100,7 @@ to a rescue): it is recorded in `wf_failed` and the step fails with exit code
 | `gcpw.yaml` | `gcpw` | |
 | `autologon.yaml` | `autologon` | `win_workman_autologon_restart` |
 | `seb_classroom.yaml` | `seb`, `seb-deploy` (default group `students`) | `win_workman_seb_account_chooser` |
+| `uup_wim_build.yaml` | `uup_wim-<action>`, on `uup_wim_host` | not a step: a template of its own |
 | `win_iso_build.yaml` | `win_iso` role, on `localhost` or `win_iso_host` | not a step: a template of its own, no limit |
 
 `wu-reset` has no playbook on purpose: the role keeps it for a host stuck by
@@ -258,6 +259,35 @@ with URL filtering that allows Google domains and blocks Gemini and NotebookLM.
 ```bash
 ansible-playbook playbooks/seb_classroom.yaml -e win_workman_seb_account_chooser=school.edu
 ```
+
+### `uup_wim_build.yaml` — Windows image for DISM repairs
+
+Wrapper of the `uup_wim` role of win_workman (its doc,
+`docs/roles/management/uup_wim.md` in the collection). On a Windows PC or VM set
+apart, it makes from UUP dump an `install.wim` of the build of the PCs to repair,
+and brings it to the controller; `maint_wim_repair.yaml` uses it as its source.
+
+```bash
+ansible-playbook playbooks/uup_wim_build.yaml -e uup_wim_host=teacher \
+  -e uup_wim_action=search -e win_workman_uup_wim_build=26200
+ansible-playbook playbooks/uup_wim_build.yaml -e uup_wim_host=teacher \
+  -e win_workman_uup_wim_build=26200.10075
+ansible-playbook playbooks/maint_wim_repair.yaml -l student01 \
+  -e wim_repair_image=install-26200.10075-it-it-professional.wim
+```
+
+**With cockpit-fleet.** Templates of their own, with these extra vars in both:
+
+```yaml
+win_workman_storage_path: "{{ fleet_store }}"
+win_workman_uup_wim_root: "{{ fleet_store }}/uup_wim"
+```
+
+Give the build a limit naming the host set apart, and survey: `uup_wim_host`,
+`win_workman_uup_wim_build` (text), `uup_wim_action` (choice). In the template of
+the repair, leave `win_workman_wim_repair_source` out of the survey when
+`wim_repair_image` is in it: an extra var, even empty, wins (the play checks).
+Remove the image from the store when the PCs are repaired: 7 GB.
 
 ### `win_iso_build.yaml` — Windows installation ISO ready for Ansible
 

@@ -1,0 +1,41 @@
+---
+# Build an install.wim of a build of Windows for DISM repairs: a thin wrapper of the
+# uup_wim role of win_workman, which does the work and documents its variables
+# (docs/roles/management/uup_wim.md in the collection). For when Windows Update cannot
+# repair a PC and no Microsoft ISO is of its build.
+#
+# The host is a Windows PC or VM set apart for it, never a PC in use: a converter of
+# UUP dump, a community site, runs there as SYSTEM. Two to three hours, 60 GB free.
+#
+#   ansible-playbook playbooks/uup_wim_build.yaml -e uup_wim_host=teacher \
+#       -e win_workman_uup_wim_build=26200.10075
+#
+# uup_wim_action=search lists the builds and changes nothing; clean removes what a
+# build left on the host. The image goes to win_workman_uup_wim_root; maint_wim_repair
+# takes it from there (wim_repair_image). In cockpit-fleet: docs/playbooks.md.
+#
+# Not a step of a workflow: a template of its own, with a limit naming the host.
+# Survey: uup_wim_host (text, required), win_workman_uup_wim_build (text, required),
+#         win_workman_uup_wim_lang (text), win_workman_uup_wim_edition (text),
+#         uup_wim_action (choice build|search|clean)
+
+- name: Build a Windows image for DISM repairs
+  hosts: "{{ uup_wim_host | default('localhost') }}"
+  gather_facts: false
+  tasks:
+    - name: Check the request
+      ansible.builtin.assert:
+        that:
+          - uup_wim_host | default('', true) | length > 0
+          - inventory_hostname != 'localhost'
+          - ansible_play_hosts_all | length == 1
+          - uup_wim_action | default('build') in ['build', 'search', 'clean']
+        fail_msg: "uup_wim_host must name one Windows host; uup_wim_action is build, search or clean."
+        quiet: true
+      run_once: true
+
+    - name: Run the uup_wim role
+      ansible.builtin.include_role:
+        name: lineadicomando.win_workman.dispatcher
+      vars:
+        win_workman_tasks: ["uup_wim-{{ uup_wim_action | default('build') }}"]

@@ -43,7 +43,8 @@ For complete documentation on how to install, configure, and extend the MCP serv
 [cockpit-fleet](https://github.com/lineadicomando/cockpit-fleet), which runs
 this project from its own interface: how to operate the labs with the
 playbooks (`win-edulab-operations`), how an inventory is laid out
-(`win-edulab-inventory`) and how interventions are reported in Fleet's
+(`win-edulab-inventory`), how a component store is repaired from an image
+(`win-edulab-wim-repair`) and how interventions are reported in Fleet's
 documents (`win-edulab-reports`). They speak of Fleet's job templates and
 workflows, not of the MCP servers above, and hold nothing of a real site;
 the collection win_workman brings its own skill, with the catalog of its
