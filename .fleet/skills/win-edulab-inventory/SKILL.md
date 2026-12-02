@@ -58,6 +58,25 @@ all:
 - Its account and keys come from `group_vars/all`, its passwords from the
   credentials and secret variables of Fleet, never written in the files.
 
+## The connection
+
+`group_vars/win_managed/vars.yaml` says how Ansible reaches the PCs:
+`ansible_connection: ssh`, `ansible_shell_type: powershell`, and
+`ansible_ssh_common_args`. The latter must carry keepalives, next to any other
+`-o` option:
+
+```yaml
+ansible_ssh_common_args: >-
+  -o ServerAliveInterval=15
+  -o ServerAliveCountMax=4
+```
+
+A PC that restarts after updates can drop its SSH connection without closing
+it; without keepalives the run waits on it forever, and every run queued
+behind it on the same inventory waits too. With them the connection is closed
+in about a minute and the restart goes on. When reading an inventory that
+lacks them, say so and propose adding them.
+
 ## Changing an inventory
 
 - Adding a PC: one entry in its role group, with address and MAC address;
