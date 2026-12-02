@@ -77,7 +77,7 @@ to a rescue): it is recorded in `wf_failed` and the step fails with exit code
 | `maint_unlock.yaml` | `lock-off`, on `wf_locked` | `wf_connect_timeout` |
 | `maint_chkdsk.yaml` | `chkdsk` | |
 | `maint_wim_scan.yaml` | `wim-scan` | `win_workman_wim_scan_fail_on_repairable` |
-| `maint_wim_repair.yaml` | `wim-repair` | `win_workman_wim_repair_source`, `_limit_access` |
+| `maint_wim_repair.yaml` | `wim-repair` | `win_workman_wim_repair_source`, `_limit_access`, `_edition`; `wim_repair_image` |
 | `maint_sfc.yaml` | `sfc`, restarting before and after the scan when needed | `win_workman_restart` |
 | `maint_optimize.yaml` | `optimize` | `win_workman_optimize_defrag` |
 | `maintenance.yaml` | all of the above, in one run | |
@@ -276,6 +276,11 @@ ansible-playbook playbooks/maint_wim_repair.yaml -l student01 \
   -e wim_repair_image=install-26200.10075-it-it-professional.wim
 ```
 
+A Microsoft ISO of the build serves as it is: `wim_repair_image` names the `.iso` in
+`win_workman_win_iso_root` (the `win_iso` folder of the storage), which is copied to
+each PC and mounted there for the repair. The edition is the PC's own;
+`win_workman_wim_repair_edition` (index, name or edition ID) picks another.
+
 **With cockpit-fleet.** Templates of their own, with these extra vars in both:
 
 ```yaml
@@ -286,7 +291,8 @@ win_workman_uup_wim_root: "{{ fleet_store }}/uup_wim"
 Give the build a limit naming the host set apart, and survey: `uup_wim_host`,
 `win_workman_uup_wim_build` (text), `uup_wim_action` (choice). In the template of
 the repair, leave `win_workman_wim_repair_source` out of the survey when
-`wim_repair_image` is in it: an extra var, even empty, wins (the play checks).
+`wim_repair_image` is in it: an extra var, even empty, wins (the play checks). For an ISO
+(in `win_iso` of the store) `win_workman_wim_repair_edition` (text) may join the survey.
 Remove the image from the store when the PCs are repaired: 7 GB.
 
 ### `win_iso_build.yaml` — Windows installation ISO ready for Ansible

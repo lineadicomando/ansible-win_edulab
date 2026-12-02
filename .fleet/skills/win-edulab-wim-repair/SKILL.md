@@ -19,7 +19,11 @@ older build repairs what no cumulative has changed, and fails on the rest.
 2. `maint_wim_repair.yaml` from **Windows Update**, with no source.
 3. A **cumulative update** that is missing: `wu_run.yaml`, then scan again. Installing
    a newer one replaces many of the damaged components.
-4. A **Microsoft ISO** of the build, when there is one.
+4. A **Microsoft ISO** of the build, when there is one: `maint_wim_repair.yaml` with
+   `wim_repair_image` the name of the `.iso` in the `win_iso` folder of the store,
+   as it is: no extraction, the playbook copies it to the PC and mounts it there. The
+   edition is the PC's own; `win_workman_wim_repair_edition` (index, name or edition
+   ID) only to use another. The run says the build of the image beside the PC's.
 5. **UUP dump**, only when the ones above failed, and said so to the person: it is a
    community site, not Microsoft's, and its converter runs as administrator.
 

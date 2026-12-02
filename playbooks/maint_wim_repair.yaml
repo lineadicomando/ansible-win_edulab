@@ -2,16 +2,23 @@
 # Repairs the component store (DISM /RestoreHealth), from Windows Update or from
 # a local source of the very same version. Long: up to an hour per host.
 #
-# wim_repair_image names an image made by uup_wim_build.yaml (in
-# win_workman_uup_wim_root, by default the uup_wim folder of win_workman_storage_path):
-# it is copied to each host (7 GB), used as the source, and removed. Limit the run to
-# the PCs that maint_wim_scan found repairable. When the repair fails the copy stays in
-# C:\win_workman_repair; a new run finds it there and removes it at the end.
+# wim_repair_image names an image in the storage, copied to each host, used as the
+# source, and removed:
+# - a .wim made by uup_wim_build.yaml, in win_workman_uup_wim_root (by default the
+#   uup_wim folder of win_workman_storage_path), 7 GB;
+# - a Microsoft .iso, in win_workman_win_iso_root (by default the win_iso folder),
+#   mounted on the host for the repair; its edition is the host's own unless
+#   win_workman_wim_repair_edition names one (index, name or edition ID).
+# Limit the run to the PCs that maint_wim_scan found repairable. When the repair fails
+# the copy stays in C:\win_workman_repair; a new run finds it there and removes it at
+# the end.
 #
 # Survey: win_workman_wim_repair_source (text, empty = Windows Update), e.g.
 #         wim:C:\Windows\Temp\install.wim:1; win_workman_wim_repair_limit_access
 #         (bool, true); wim_repair_image (text), e.g.
-#         install-26200.10075-it-it-professional.wim, instead of a source
+#         install-26200.10075-it-it-professional.wim or
+#         Win11_25H2_Italian_x64.iso, instead of a source;
+#         win_workman_wim_repair_edition (text, empty = the host's)
 # Passes on: wf_hosts, wf_unreachable, wf_failed (see tasks/wf_step.yaml)
 - name: Component store repair
   hosts: "{{ wf_hosts | default(target_hosts | default('win_managed' if 'win_managed' in groups else 'lab_win')) }}"
@@ -22,24 +29,29 @@
     - name: Check the image
       ansible.builtin.assert:
         that:
-          - _image is match('^[A-Za-z0-9][A-Za-z0-9._-]*[.]wim$')
+          - _image is match('^[A-Za-z0-9][A-Za-z0-9._-]*[.](wim|iso)$')
           - win_workman_wim_repair_source | default('', true) | length == 0
         fail_msg: >-
-          wim_repair_image is the name of a .wim in win_workman_uup_wim_root, and excludes
-          win_workman_wim_repair_source.
+          wim_repair_image is the name of a .wim in win_workman_uup_wim_root or of an .iso
+          in win_workman_win_iso_root, and excludes win_workman_wim_repair_source.
         quiet: true
       run_once: true
       when: _image | length > 0
 
     - name: Take the image as the source
       ansible.builtin.set_fact:
-        win_workman_wim_repair_source: "wim:C:\\win_workman_repair\\{{ _image }}:1"
+        win_workman_wim_repair_source: >-
+          {{ ('iso:' if _iso | bool else 'wim:') ~ _dir ~ _image ~ ('' if _iso | bool else ':1') }}
         win_workman_file_copy_root: >-
-          {{ win_workman_uup_wim_root | default(
-             (win_workman_storage_path | default(lookup('env', 'HOME') ~ '/win_workman_storage')) ~ '/uup_wim') }}
+          {{ (win_workman_win_iso_root | default(_storage ~ '/win_iso')) if _iso | bool
+             else (win_workman_uup_wim_root | default(_storage ~ '/uup_wim')) }}
         win_workman_file_copy_items:
           - src: "{{ _image }}"
             dest: C:\win_workman_repair
+      vars:
+        _iso: "{{ _image is match('.*[.]iso$') }}"
+        _storage: "{{ win_workman_storage_path | default(lookup('env', 'HOME') ~ '/win_workman_storage') }}"
+        _dir: "C:\\win_workman_repair\\"
       when: _image | length > 0
 
     # An extra var, even an empty one from a survey, wins over the fact above
