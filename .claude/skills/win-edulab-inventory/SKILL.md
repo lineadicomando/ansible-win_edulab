@@ -114,8 +114,13 @@ ansible_become_password: "{{ ansible_vault_become_password }}"
 ansible_domain: "<domain>"
 ansible_ssh_private_key_file: ~/.ssh/id_ed25519      # used by ssh -i
 ansible_ssh_pub_key_path: ~/.ssh/id_ed25519.pub      # written to the hosts by openssh and win_iso
-ansible_ssh_common_args: "-o StrictHostKeyChecking=no ..."
+ansible_ssh_common_args: "-o StrictHostKeyChecking=no ... -o ServerAliveInterval=15 -o ServerAliveCountMax=4"
 ```
+
+Keep `ServerAliveInterval`/`ServerAliveCountMax` in every inventory: a Windows host that
+reboots after servicing can drop an SSH connection without closing it, and without
+keepalives the controller waits on it forever (`pkg_utils` `restart` then only gives up
+after twice `win_workman_restart_timeout`).
 
 Keep the two key variables apart: `ansible_ssh_pub_key_path` is copied into
 `administrators_authorized_keys` on the hosts (role `openssh`) and into the

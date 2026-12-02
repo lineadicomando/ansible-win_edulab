@@ -390,7 +390,7 @@ Each host is declared once, with its address, under `servers`, `teachers` or `st
 
 Also, edit `inventories/school/group_vars/all/vars.yaml` to define the SSH key path and collection-level settings.
 
-> **Security Note:** The default configuration in `ansible_ssh_common_args` disables host key verification to ease use in an isolated lab network. The same file indicates the strict alternative for non-isolated environments.
+> **Security Note:** The default configuration in `ansible_ssh_common_args` disables host key verification to ease use in an isolated lab network. The same file indicates the strict alternative for non-isolated environments. Keep `ServerAliveInterval` and `ServerAliveCountMax` in any variant: they let the SSH client notice a connection that a rebooting host dropped without closing it.
 
 ### 6. Active Directory domain (Optional)
 
