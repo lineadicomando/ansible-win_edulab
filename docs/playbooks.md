@@ -32,9 +32,12 @@ before it passed on (`wf_hosts`).
 
 **Tolerant steps.** With `wf_tolerant: true` a step succeeds even when hosts
 fail or are switched off, so one broken PC out of thirty does not stop the
-maintenance of the others. Set it on every template used as a workflow step
-(in its variables, or in a variable set they share), and end the workflow with
-`wf_report.yaml`, which fails if any host failed along the way.
+maintenance of the others. Set it on the workflow, in its extra variables (or
+in a variable set the workflow takes), which every step takes, and end the
+workflow with `wf_report.yaml`, which fails if any host failed along the way.
+Not on the job templates: a template launched alone would then succeed with
+hosts failed, and nothing after it would say so. A workflow's own variables
+need a cockpit-fleet released after 0.4.0.
 
 **What steps pass on.** Names start with `wf_`, because what a step passes on
 wins over the survey of the next one:
@@ -108,9 +111,10 @@ hand, through `run_tasks`.
 
 ## Workflows for cockpit-fleet
 
-One job template per playbook, with `wf_tolerant: true` in its variables and
-the survey of its header; the steps below are linked "on success" unless
-marked. `wf_report` has no limit (it runs on `localhost`).
+One job template per playbook, with the survey of its header and without
+`wf_tolerant`; each workflow sets `wf_tolerant: true` in its own extra
+variables. The steps below are linked "on success" unless marked. `wf_report`
+has no limit (it runs on `localhost`).
 
 **Monthly maintenance**
 

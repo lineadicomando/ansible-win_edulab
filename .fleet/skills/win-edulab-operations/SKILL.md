@@ -72,10 +72,11 @@ strings joined by commas: `chrome,vscode`, `firefox-off`, `wol,openssh-harden`.
 
 The steps pass on to each other which hosts are left (`wf_hosts`), which
 never answered (`wf_unreachable`), which failed and why (`wf_failed`), and
-which are still locked (`wf_locked`). With `wf_tolerant: true` in their
-templates, a step succeeds even when some PCs fail, so one broken PC does not
-stop the others, and `wf_report.yaml` at the end fails if any did, naming
-them. Typical chains (links "on success" unless marked):
+which are still locked (`wf_locked`). With `wf_tolerant: true` in the
+workflow's extra variables (not in the templates, whose runs alone would then
+pass with PCs failed), a step succeeds even when some PCs fail, so one broken
+PC does not stop the others, and `wf_report.yaml` at the end fails if any did,
+naming them. Typical chains (links "on success" unless marked):
 
 - **Monthly maintenance**: `wol` → `maint_lock` → `maint_restart` (pending)
   → `maint_chkdsk` → `maint_wim_scan` → `maint_sfc` → `maint_optimize`;

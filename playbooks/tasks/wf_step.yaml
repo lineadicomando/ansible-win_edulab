@@ -26,12 +26,14 @@
 #                         has it, passed on as {host: value}
 #   wf_step_publish_keys  keep only these top-level keys of each published fact
 #
-# A template, a variable set or a survey may set:
+# A workflow, a template, a variable set or a survey may set:
 #   wf_tolerant           (bool, false) a host that fails or does not answer is
 #                         recorded and passed on, and the step still succeeds.
-#                         Set it on the templates used as workflow steps, and end
-#                         the workflow with wf_report.yaml, which fails if any
-#                         host failed along the way
+#                         Set it in the extra variables of the cockpit-fleet
+#                         workflow, not on its templates (run alone, they would
+#                         pass with hosts failed), and end the workflow with
+#                         wf_report.yaml, which fails if any host failed along
+#                         the way
 #   wf_connect_timeout    (int, 30) seconds the gate waits for each host
 #   win_workman_wol_timeout (int, 300) with wf_wake, seconds to wait for a host
 #                         to come up

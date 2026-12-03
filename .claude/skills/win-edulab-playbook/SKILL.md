@@ -121,7 +121,7 @@ Files in `tests/` chain multiple plays with `import_playbook`:
 |----------|---------|
 | `target_hosts` | Override target group (`-e target_hosts=student01`) |
 | `todo` | Task list for win_wm.yaml (`-e "todo=chrome,vscode"`); `t` is the old name |
-| `wf_tolerant` | Step succeeds even when hosts fail; set on workflow step templates |
+| `wf_tolerant` | Step succeeds even when hosts fail; set in the cockpit-fleet workflow's extra variables, not on its templates |
 | `wf_connect_timeout` | Seconds the gate waits for each host (30) |
 | `win_workman_*` | Role-specific configuration variables |
 
