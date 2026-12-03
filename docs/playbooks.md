@@ -336,8 +336,11 @@ that lab, and with `msi` it may be off.
 
 `win_workman_win_iso_wipe_disk=true` erases disk 0 without asking: then a PC that
 boots from a forgotten stick reinstalls itself. Write the ISO to a stick with
-Rufus, leaving its customisations unticked, or copy it to a Ventoy stick. The ISO
-holds the account password in clear: keep it, and the sticks, safe.
+`tools/win_usb.sh` on a Linux machine (one FAT32 partition that boots in UEFI mode,
+Secure Boot included, `install.wim` split below 4 GiB; the header of the script
+lists what it needs), with Rufus, leaving its customisations unticked, or copy it
+to a Ventoy stick. The ISO holds the account password in clear: keep it, and the
+sticks, safe.
 
 **With cockpit-fleet.** The playbook is not a workflow step but runs as a
 template of its own. It knows nothing of fleet: the extra vars of the template
@@ -353,6 +356,24 @@ win_workman_win_iso_authorized_key_file: "{{ fleet_store }}/win_iso/id_ed25519.p
 Upload the Microsoft ISO to `win_iso/` in the store, run the template, download
 `win_iso/<name>-unattended.iso`, then remove it from the store. The OpenSSH MSI is
 downloaded into `win_workman_storage_path` on each run that does not find it there.
+
+To write the ISO to a stick plugged into the controller, run `tools/win_usb.sh`
+there, at a terminal: its menu lists the ISOs of `win_iso/` in the store, or give
+one as `store:win_iso/<name>-unattended.iso`. It copies the ISO out with `fleet
+store read` (the store is the service account's) into a private folder of
+`/var/tmp` (`WIN_USB_TMPDIR`), removed when it ends, however it ends; over SSH it
+attaches the ISO with sudo, as udisks serves only a desktop session. With this
+project added to fleet as a git project, an administrator takes the script from
+fleet's copy, the revision runs use:
+
+```bash
+fleet file read --id <project> --path tools/win_usb.sh --json \
+  | python3 -c 'import json,sys; sys.stdout.write(json.load(sys.stdin)["content"])' > ~/win_usb.sh
+bash ~/win_usb.sh
+```
+
+`fleet file read` is for administrators only: an operator runs it from a clone of
+this repository.
 
 **Do not leave out `win_workman_win_iso_work_dir`**: the build tree holds the password
 in clear, and by default it is made next to the output, in the store, where a run
