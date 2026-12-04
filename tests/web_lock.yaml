@@ -1,0 +1,317 @@
+---
+# Test for web_lock: the outbound block cuts everything outside the lab network and
+# gives the firewall back as it was.
+#
+#   ansible-playbook tests/web_lock.yaml
+#   ansible-playbook tests/web_lock.yaml -e vm_host=student01
+#
+# From the baseline snapshot, on one host that reaches the Internet through the
+# libvirt NAT (gateway, DNS and controller in the host's own network). Beforehand
+# the profile of the lab network is turned off and the inbound rules of sshd are
+# limited to the other profiles, so that turning the profile on would cut SSH but
+# for the role's own inbound rule.
+#   1. web_lock-off on a host never locked changes nothing
+#   2. web_lock-on: rule in force, every profile on, state saved, inbound rules for
+#      SSH (from anywhere) and Veyon (from the lab); the Internet is cut (by address
+#      and by name), the lab network and name resolution are not, and Ansible
+#      reaches the host on a new connection
+#   3. web_lock-on again changes nothing
+#   4. web_lock-on with an allowed address: that address only is reachable
+#   5. a list entry that is not an address is refused, and so is an inbound entry
+#      named ssh
+#   6. web_lock-on with RDP instead of Veyon: the Veyon rule goes, the RDP one comes
+#   7. web_lock-on with the controller denied: Ansible still reaches the host on a
+#      new connection (a controller anywhere, outside the allowed addresses)
+#   8. web_lock-off: rules and state gone, the profile off again, the Internet back
+#   9. web_lock-off again changes nothing
+# Every step asserts its outcome, so a green run is a passing test.
+
+- name: Revert to baseline
+  ansible.builtin.import_playbook: virsh.yaml
+  vars:
+    vm: ["{{ vm_host | default('student01') }}"]
+    cmd: snapshot-revert
+    snapshot: baseline
+
+- name: Wake target VM
+  ansible.builtin.import_playbook: ../playbooks/wol.yaml
+  vars:
+    target_hosts: "{{ vm_host | default('student01') }}"
+
+- name: Web lock
+  hosts: "{{ vm_host | default('student01') }}"
+  gather_facts: false
+  vars:
+    # Outside the lab network; 1.1.1.1 is the one allowed in step 4
+    web_lock_test_outside: [1.1.1.1, 9.9.9.9]
+    web_lock_test_name: www.example.com
+  tasks:
+    - name: Authorize SSH
+      ansible.builtin.include_role:
+        name: lineadicomando.win_workman.dispatcher
+      vars:
+        win_workman_tasks: [openssh-harden]
+
+    - name: Turn the lab network's profile off and keep sshd's rules out of it
+      ansible.windows.win_powershell:
+        script: |
+          $ErrorActionPreference = 'Stop'
+          $local = ($env:SSH_CONNECTION -split ' ')[2]
+          $if = (Get-NetIPAddress -IPAddress $local).InterfaceIndex
+          $category = [string](Get-NetConnectionProfile -InterfaceIndex $if).NetworkCategory
+          $fwProfile = if ($category -eq 'DomainAuthenticated') { 'Domain' } else { $category }
+          $others = @('Domain', 'Private', 'Public' | Where-Object { $_ -ne $fwProfile })
+          $ssh = @(Get-NetFirewallPortFilter -Protocol TCP | Where-Object { $_.LocalPort -eq '22' } |
+            Get-NetFirewallRule | Where-Object { $_.Direction -eq 'Inbound' -and $_.Action -eq 'Allow' })
+          $saved = @($ssh | ForEach-Object { @{ name = $_.Name; profile = [string]$_.Profile } })
+          $ssh | Set-NetFirewallRule -Profile $others
+          Set-NetFirewallProfile -Name $fwProfile -Enabled False
+          $Ansible.Result = @{ profile = $fwProfile; ssh_rules = $saved }
+      register: web_lock_test_setup
+
+    - name: Keep the profile under test
+      ansible.builtin.set_fact:
+        web_lock_test_profile: "{{ web_lock_test_setup.result.profile }}"
+
+    - &probe
+      name: Probe the connections
+      ansible.windows.win_powershell:
+        script: |
+          param([string[]]$Outside, [string]$Name)
+          $Ansible.Changed = $false
+          function Test-Tcp([string]$Target, [int]$Port) {
+            $c = [System.Net.Sockets.TcpClient]::new()
+            try { $c.ConnectAsync($Target, $Port).Wait(5000) -and $c.Connected } catch { $false } finally { $c.Dispose() }
+          }
+          $gateway = (Get-NetRoute -DestinationPrefix 0.0.0.0/0 | Sort-Object RouteMetric | Select-Object -First 1).NextHop
+          $resolved = try { [bool](Resolve-DnsName $Name -Type A -DnsOnly -QuickTimeout -ErrorAction Stop) } catch { $false }
+          $out = @{}
+          foreach ($a in $Outside) { $out[$a] = Test-Tcp $a 443 }
+          $Ansible.Result = @{
+            outside  = $out
+            name     = Test-Tcp $Name 443
+            resolved = $resolved
+            # dnsmasq of libvirt listens on 53/tcp of the gateway: the lab network
+            gateway  = Test-Tcp $gateway 53
+            profiles = @(Get-NetFirewallProfile | ForEach-Object { @{ name = $_.Name; enabled = [string]$_.Enabled } })
+            saved    = Test-Path HKLM:\SOFTWARE\Ansible\WebLock
+            rule     = [bool](Get-NetFirewallRule -Name win_workman-web_lock-out -ErrorAction SilentlyContinue)
+          }
+        parameters:
+          Outside: "{{ web_lock_test_outside }}"
+          Name: "{{ web_lock_test_name }}"
+      register: web_lock_test_probe
+
+    - name: Assert the starting point
+      ansible.builtin.assert:
+        that:
+          - web_lock_test_probe.result.outside.values() is all
+          - web_lock_test_probe.result.name
+          - web_lock_test_probe.result.gateway
+          - not web_lock_test_probe.result.rule
+          - not web_lock_test_probe.result.saved
+          - (web_lock_test_probe.result.profiles | selectattr('name', '==', web_lock_test_profile) | first).enabled == 'False'
+          - web_lock_test_setup.result.ssh_rules | length > 0
+        fail_msg: "The host must reach the Internet before the test: {{ web_lock_test_probe.result }}"
+
+    - name: Web_lock-off on a host never locked
+      ansible.builtin.include_role:
+        name: lineadicomando.win_workman.dispatcher
+      vars:
+        win_workman_tasks: [web_lock-off]
+
+    - name: Assert nothing changed
+      ansible.builtin.assert:
+        that:
+          - win_workman_web_lock_result is not changed
+          - not win_workman_web_lock_result.result.active
+
+    - name: Web_lock-on
+      ansible.builtin.include_role:
+        name: lineadicomando.win_workman.dispatcher
+      vars:
+        win_workman_tasks: [web_lock-on]
+
+    - name: Keep the result of the lock
+      ansible.builtin.set_fact:
+        web_lock_test_on: "{{ win_workman_web_lock_result }}"
+
+    # A new SSH connection: the one kept open by ControlPersist proves nothing
+    - name: Drop the SSH connection
+      ansible.builtin.meta: reset_connection
+
+    - *probe
+
+    - name: Assert the Internet is cut and the lab network is not
+      ansible.builtin.assert:
+        that:
+          - web_lock_test_on is changed
+          - web_lock_test_on.result.active
+          - web_lock_test_on.result.saved
+          - web_lock_test_on.result.subnet | length > 0
+          - web_lock_test_on.result.dns_blocked == []
+          - web_lock_test_on.result.inbound | length == 2
+          - web_lock_test_on.result.inbound | select('match', '^ssh TCP/22 from Any$') | length == 1
+          - web_lock_test_on.result.inbound | select('match', '^veyon TCP/11100 from [0-9.]+-[0-9.]+$') | length == 1
+          - web_lock_test_probe.result.outside.values() is not any
+          - not web_lock_test_probe.result.name
+          - web_lock_test_probe.result.resolved
+          - web_lock_test_probe.result.gateway
+          - web_lock_test_probe.result.profiles | map(attribute='enabled') | unique == ['True']
+        fail_msg: "Lock: {{ web_lock_test_on.result }} - probe: {{ web_lock_test_probe.result }}"
+
+    - name: Web_lock-on again
+      ansible.builtin.include_role:
+        name: lineadicomando.win_workman.dispatcher
+      vars:
+        win_workman_tasks: [web_lock-on]
+
+    - name: Assert nothing changed
+      ansible.builtin.assert:
+        that:
+          - win_workman_web_lock_result is not changed
+          - win_workman_web_lock_result.result.blocked == web_lock_test_on.result.blocked
+
+    - name: Web_lock-on with an allowed address
+      ansible.builtin.include_role:
+        name: lineadicomando.win_workman.dispatcher
+      vars:
+        win_workman_web_lock_allow: ["{{ web_lock_test_outside[0] }}"]
+        win_workman_tasks: [web_lock-on]
+
+    - *probe
+
+    - name: Assert only that address is reachable
+      ansible.builtin.assert:
+        that:
+          - win_workman_web_lock_result is changed
+          - web_lock_test_probe.result.outside[web_lock_test_outside[0]]
+          - not web_lock_test_probe.result.outside[web_lock_test_outside[1]]
+          - not web_lock_test_probe.result.name
+        fail_msg: "Probe: {{ web_lock_test_probe.result }}"
+
+    - name: Web_lock-on with a name in the list
+      block:
+        - name: Web_lock-on with a name
+          ansible.builtin.include_role:
+            name: lineadicomando.win_workman.dispatcher
+          vars:
+            win_workman_web_lock_allow: ["{{ web_lock_test_name }}"]
+            win_workman_tasks: [web_lock-on]
+
+        - name: Fail, the name was accepted
+          ansible.builtin.fail:
+            msg: web_lock-on accepted a host name in win_workman_web_lock_allow
+      rescue:
+        - name: Assert the name was refused
+          ansible.builtin.assert:
+            that:
+              - "'names are not accepted' in (ansible_failed_result | string)"
+            fail_msg: "Unexpected failure: {{ ansible_failed_result }}"
+
+    - name: Web_lock-on with an inbound entry named ssh
+      block:
+        - name: Web_lock-on with ssh in the inbound list
+          ansible.builtin.include_role:
+            name: lineadicomando.win_workman.dispatcher
+          vars:
+            win_workman_web_lock_inbound: [{ name: ssh, port: 2222 }]
+            win_workman_tasks: [web_lock-on]
+
+        - name: Fail, the entry was accepted
+          ansible.builtin.fail:
+            msg: web_lock-on accepted an inbound entry named ssh
+      rescue:
+        - name: Assert the entry was refused
+          ansible.builtin.assert:
+            that:
+              - "'Bad entry in win_workman_web_lock_inbound' in (ansible_failed_result | string)"
+            fail_msg: "Unexpected failure: {{ ansible_failed_result }}"
+
+    - name: Web_lock-on with RDP instead of Veyon
+      ansible.builtin.include_role:
+        name: lineadicomando.win_workman.dispatcher
+      vars:
+        win_workman_web_lock_inbound: [{ name: rdp, port: 3389, from: any }]
+        win_workman_tasks: [web_lock-on]
+
+    - name: Assert the Veyon rule went and the RDP one came
+      ansible.builtin.assert:
+        that:
+          - win_workman_web_lock_result is changed
+          - win_workman_web_lock_result.result.inbound | length == 2
+          - win_workman_web_lock_result.result.inbound | select('match', '^rdp TCP/3389 from Any$') | length == 1
+          - win_workman_web_lock_result.result.inbound | select('match', '^veyon') | length == 0
+        fail_msg: "Inbound: {{ win_workman_web_lock_result.result.inbound }}"
+
+    - name: Web_lock-on with the controller denied
+      ansible.builtin.include_role:
+        name: lineadicomando.win_workman.dispatcher
+      vars:
+        win_workman_web_lock_deny: ["{{ web_lock_test_on.result.controller }}"]
+        win_workman_tasks: [web_lock-on]
+
+    - name: Keep the result of the lock without the controller
+      ansible.builtin.set_fact:
+        web_lock_test_denied: "{{ win_workman_web_lock_result }}"
+
+    - name: Drop the SSH connection again
+      ansible.builtin.meta: reset_connection
+
+    # This task needs a new SSH connection from a controller the host cannot reach
+    - *probe
+
+    - name: Assert the controller is cut off and still reaches the host
+      ansible.builtin.assert:
+        that:
+          - web_lock_test_denied.result.active
+          - not web_lock_test_probe.result.gateway
+          # On the libvirt network the controller is also the DNS server
+          - web_lock_test_denied.result.dns_blocked | length > 0
+        fail_msg: "Lock: {{ web_lock_test_denied.result }} - probe: {{ web_lock_test_probe.result }}"
+
+    - name: Web_lock-off
+      ansible.builtin.include_role:
+        name: lineadicomando.win_workman.dispatcher
+      vars:
+        win_workman_tasks: [web_lock-off]
+
+    - name: Keep the result of the unlock
+      ansible.builtin.set_fact:
+        web_lock_test_off: "{{ win_workman_web_lock_result }}"
+
+    - *probe
+
+    - name: Assert the host is as before the lock
+      ansible.builtin.assert:
+        that:
+          - web_lock_test_off is changed
+          - not web_lock_test_off.result.active
+          - not web_lock_test_probe.result.rule
+          - not web_lock_test_probe.result.saved
+          - web_lock_test_probe.result.outside.values() is all
+          - web_lock_test_probe.result.name
+          - (web_lock_test_probe.result.profiles | selectattr('name', '==', web_lock_test_profile) | first).enabled == 'False'
+          - web_lock_test_off.result.inbound == []
+        fail_msg: "Unlock: {{ web_lock_test_off.result }} - probe: {{ web_lock_test_probe.result }}"
+
+    - name: Web_lock-off again
+      ansible.builtin.include_role:
+        name: lineadicomando.win_workman.dispatcher
+      vars:
+        win_workman_tasks: [web_lock-off]
+
+    - name: Assert nothing changed
+      ansible.builtin.assert:
+        that:
+          - win_workman_web_lock_result is not changed
+
+    - name: Give back the profile and sshd's rules
+      ansible.windows.win_powershell:
+        script: |
+          param([string]$FwProfile, $Rules)
+          foreach ($r in $Rules) { Set-NetFirewallRule -Name $r.name -Profile ($r.profile -split ', ') }
+          Set-NetFirewallProfile -Name $FwProfile -Enabled True
+        parameters:
+          FwProfile: "{{ web_lock_test_profile }}"
+          Rules: "{{ web_lock_test_setup.result.ssh_rules }}"
