@@ -150,6 +150,8 @@
           - web_lock_test_on.result.saved
           - web_lock_test_on.result.subnet | length > 0
           - web_lock_test_on.result.dns_blocked == []
+          # Ethernet: no Wi-Fi network to pin
+          - web_lock_test_on.result.wifi_ssid is none
           - web_lock_test_on.result.inbound | length == 2
           - web_lock_test_on.result.inbound | select('match', '^ssh TCP/22 from Any$') | length == 1
           - web_lock_test_on.result.inbound | select('match', '^veyon TCP/11100 from [0-9.]+-[0-9.]+$') | length == 1
