@@ -75,6 +75,10 @@ try {
     Set-ItemProperty -Path $winlogon -Name AutoAdminLogon -Value '0'
     Remove-ItemProperty -Path $winlogon -Name DefaultPassword -ErrorAction SilentlyContinue
 
+    # Local passwords expire after 42 days: then SSH refuses the account, the key
+    # included, and every revert of the baseline brings the expired password back.
+    Set-LocalUser -Name '{{ ansible_user }}' -PasswordNeverExpires $true
+
     $nic = Get-NetAdapter -Physical | Where-Object Status -eq 'Up' | Select-Object -First 1
     if (-not $nic) { throw 'no network adapter is up' }
     try {

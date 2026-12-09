@@ -184,7 +184,9 @@ One VM at a time is the safe default: each takes 4 GiB of RAM. The playbook:
    inventory password, one automatic logon;
 5. at that logon, `setup.ps1` installs OpenSSH Server, sets PowerShell as its
    default shell, opens port 22, turns off sleep and hibernation, clears the
-   autologon password and moves the NIC to the static address. It logs to
+   autologon password, keeps the password of `ansible_user` from expiring (after
+   42 days SSH would refuse the account, and every revert would bring the expired
+   password back) and moves the NIC to the static address. It logs to
    `C:\Windows\Temp\edulab-setup.log`;
 6. waits for SSH at the inventory address, checks the script's outcome, reports
    when the evaluation ends, shuts Windows down, ejects the media and takes the
