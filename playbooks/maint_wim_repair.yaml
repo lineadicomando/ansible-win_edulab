@@ -18,7 +18,8 @@
 #         (bool, true); wim_repair_image (text), e.g.
 #         install-26200.10075-it-it-professional.wim or
 #         Win11_25H2_Italian_x64.iso, instead of a source;
-#         win_workman_wim_repair_edition (text, empty = the host's)
+#         win_workman_wim_repair_edition (text, empty = the host's);
+#         win_workman_restart (bool, true): restart first when a reboot is pending
 # Passes on: wf_hosts, wf_unreachable, wf_failed (see tasks/wf_step.yaml)
 - name: Component store repair
   hosts: "{{ wf_hosts | default(target_hosts | default('win_managed' if 'win_managed' in groups else 'lab_win')) }}"

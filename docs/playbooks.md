@@ -79,8 +79,8 @@ to a rescue): it is recorded in `wf_failed` and the step fails with exit code
 | `maint_lock.yaml` | `lock` | `win_workman_mode_title`, `_text`, `_force_logoff` |
 | `maint_unlock.yaml` | `lock-off`, on `wf_locked` | `wf_connect_timeout` |
 | `maint_chkdsk.yaml` | `chkdsk` | |
-| `maint_wim_scan.yaml` | `wim-scan` | `win_workman_wim_scan_fail_on_repairable` |
-| `maint_wim_repair.yaml` | `wim-repair` | `win_workman_wim_repair_source`, `_limit_access`, `_edition`; `wim_repair_image` |
+| `maint_wim_scan.yaml` | `wim-scan`, failing a PC whose scan outlasts the limit, with what held it back | `win_workman_wim_scan_fail_on_repairable`, `win_workman_wim_timeout` |
+| `maint_wim_repair.yaml` | `wim-repair`, restarting first when a reboot is pending | `win_workman_wim_repair_source`, `_limit_access`, `_edition`, `win_workman_restart`; `wim_repair_image` |
 | `maint_sfc.yaml` | `sfc`, restarting before and after the scan when needed | `win_workman_restart` |
 | `maint_optimize.yaml` | `optimize` | `win_workman_optimize_defrag` |
 | `maintenance.yaml` | all of the above, in one run | |

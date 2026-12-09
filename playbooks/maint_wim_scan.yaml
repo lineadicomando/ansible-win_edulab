@@ -1,10 +1,14 @@
 ---
 # Scans the component store for corruption (DISM /ScanHealth). A repairable
-# store fails the host unless the survey says otherwise.
+# store fails the host unless the survey says otherwise. So does a scan that
+# has not finished within win_workman_wim_timeout, saying what component
+# servicing was doing: one PC whose DISM waits behind an automatic repair of
+# Windows no longer holds up the step for the whole lab.
 #
 # Workflow: before maint_sfc.yaml; with fail_on_repairable false, before an
 # approval and maint_wim_repair.yaml.
-# Survey: win_workman_wim_scan_fail_on_repairable (bool, true)
+# Survey: win_workman_wim_scan_fail_on_repairable (bool, true),
+#         win_workman_wim_timeout (int, 2700; 0: no limit)
 # Passes on: wf_hosts, wf_unreachable, wf_failed (see tasks/wf_step.yaml)
 - name: Component store scan
   hosts: "{{ wf_hosts | default(target_hosts | default('win_managed' if 'win_managed' in groups else 'lab_win')) }}"
