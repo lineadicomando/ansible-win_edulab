@@ -3,7 +3,9 @@
 # files. Restarts a host with a reboot pending before the scan, and after it when
 # the repair completes at the next boot (win_workman_restart).
 #
-# Survey: win_workman_restart (bool, true)
+# Survey: win_workman_restart (bool, true),
+#         win_workman_sfc_timeout (int, 3600; 0: no limit): past it the host
+#         fails with what component servicing was doing
 # Passes on: wf_hosts, wf_unreachable, wf_failed (see tasks/wf_step.yaml)
 - name: System file check
   hosts: "{{ wf_hosts | default(target_hosts | default('win_managed' if 'win_managed' in groups else 'lab_win')) }}"

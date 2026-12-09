@@ -81,12 +81,12 @@ to a rescue): it is recorded in `wf_failed` and the step fails with exit code
 | `maint_chkdsk.yaml` | `chkdsk` | |
 | `maint_wim_scan.yaml` | `wim-scan`, failing a PC whose scan outlasts the limit, with what held it back | `win_workman_wim_scan_fail_on_repairable`, `win_workman_wim_timeout` |
 | `maint_wim_repair.yaml` | `wim-repair`, restarting first when a reboot is pending | `win_workman_wim_repair_source`, `_limit_access`, `_edition`, `win_workman_restart`; `wim_repair_image` |
-| `maint_sfc.yaml` | `sfc`, restarting before and after the scan when needed | `win_workman_restart` |
+| `maint_sfc.yaml` | `sfc`, restarting before and after the scan when needed; failing a PC whose scan outlasts the limit, with what held it back | `win_workman_restart`, `win_workman_sfc_timeout` |
 | `maint_optimize.yaml` | `optimize` | `win_workman_optimize_defrag` |
 | `maintenance.yaml` | all of the above, in one run | |
 | **Windows Update** | | |
 | `wu_scan.yaml` | `wu-scan` | |
-| `wu_run.yaml` | `wu-run-<profile>` | `wu_profile` (security, full, upgrades, cat-…), `win_workman_wu_unpause`, … |
+| `wu_run.yaml` | `wu-run-<profile>`, trying a round again when Windows was installing the same updates or a download timed out | `wu_profile` (security, full, upgrades, cat-…), `win_workman_wu_unpause`, `win_workman_wu_retries`, … |
 | `wu_optional.yaml` | `wu-run-optional-<categories>` | `wu_categories` (upgrades, updates, drivers) |
 | `wu_pause.yaml` | `wu-max_pause_days-…`, `wu-pause-…` | `wu_pause_for`, `wu_max_pause_days` |
 | `wu_resume.yaml` | `wu-resume` | |
@@ -225,6 +225,12 @@ ansible-playbook playbooks/wu_pause.yaml -e wu_pause_for=2-m -e wu_max_pause_day
 
 The notes of the `wu` role (`get_role_info("wu")`) explain why the optional
 updates need their own step and why `TargetReleaseVersion` does not help.
+
+On a lab in Wi-Fi give the `wu_run` template few hosts at a time (forks 5–8): every
+host downloads the same cumulative at once, and with 27 laptops at forks 35 four of
+them timed out (`0x8024401C`). `wu-run` tries such a download again, but fewer hosts
+at once avoid the timeouts in the first place; do not run it while large images are
+copied on the same network.
 
 ### `domain_join.yaml` — Join Windows hosts to the domain
 
