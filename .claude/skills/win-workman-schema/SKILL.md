@@ -56,9 +56,12 @@ Action-only roles (`restart`, `wol`, `sfc`, …) have `name`, `role`, `default_a
   example. `uninstall_key` is read after a manual install from
   `HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall`; the file needs a sha256 and
   a versioned name.
+- **Programs left open**: `kill_processes` (top level, like `services`) lists process
+  names without `.exe`; `on` force-closes them before installing (not on a noop), `off`
+  before uninstalling. Do not write a `Stop-Process` hook for that.
 - **Inline hooks**: `before_install_ps_script` and the others run PowerShell; set
-  `$Ansible.Changed = $false` unless something changed. Typical use: stop the program
-  before uninstall. Hook files: **win-workman-new-role**.
+  `$Ansible.Changed = $false` unless something changed. Hook files:
+  **win-workman-new-role**.
 - `shortcuts` may be a Jinja expression returning a list or `[]`.
 
 ## Mistakes
