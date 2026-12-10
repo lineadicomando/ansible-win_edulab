@@ -119,8 +119,14 @@ ansible_ssh_common_args: "-o StrictHostKeyChecking=no ... -o ServerAliveInterval
 
 Keep `ServerAliveInterval`/`ServerAliveCountMax` in every inventory: a Windows host that
 reboots after servicing can drop an SSH connection without closing it, and without
-keepalives the controller waits on it forever (`pkg_utils` `restart` then only gives up
-after twice `win_workman_restart_timeout`).
+keepalives the controller waits on it forever. `pkg_utils` `restart` (v0.18.0) watches
+the shutdown from the controller and bounds every remote command, but any other task can
+still be caught by such a drop.
+
+`win_workman_restart_timeout` is only the wait after the reboot, until the host is ready:
+raise it for slow boots after updates. The shutdown has its own bound
+(`win_workman_restart_shutdown_timeout`), and one held by stuck servicing fails after
+`win_workman_restart_stuck_minutes`.
 
 Keep the two key variables apart: `ansible_ssh_pub_key_path` is copied into
 `administrators_authorized_keys` on the hosts (role `openssh`) and into the
