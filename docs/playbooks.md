@@ -48,7 +48,7 @@ wins over the survey of the next one:
 | `wf_unreachable` | hosts that never answered, over all the steps |
 | `wf_failed` | `{host: "step: reason"}`, over all the steps |
 | `wf_locked` | hosts in maintenance mode: added by `maint_lock`, removed by `maint_unlock` |
-| `wf_wu_scan`, `wf_wu_report`, `wf_sysinfo` | per-host reports of `wu_scan`, `wu_run`/`wu_optional`, `sysinfo` |
+| `wf_wu_scan`, `wf_wu_report`, `wf_sysinfo`, `wf_w32time` | per-host reports of `wu_scan`, `wu_run`/`wu_optional`, `sysinfo`, `time_check`/`time_sync` |
 
 `set_stats` only travels between the steps of a workflow: plays chained with
 `import_playbook` in one run (as in `tests/`) do not see it.
@@ -93,6 +93,7 @@ to a rescue): it is recorded in `wf_failed` and the step fails with exit code
 | `wu_sync_ui.yaml` | `wu-sync_ui` | |
 | **Information** | | |
 | `sysinfo.yaml` | `sysinfo-on[-<sections>]` | `sysinfo_sections`, `sysinfo_publish` |
+| `time_check.yaml` | `w32time-info`: offset, source, last sync and a verdict per host; read only | `win_workman_w32time_max_offset` |
 | `wf_report.yaml` | none: reads what the steps passed on | `wf_fail_on_unreachable` |
 | **Software and configuration** | | |
 | `software.yaml` | the survey's list, or `win_edulab_software` | `software` |
@@ -102,6 +103,7 @@ to a rescue): it is recorded in `wf_failed` and the step fails with exit code
 | `domain_join.yaml` | `domain-join` | |
 | `gcpw.yaml` | `gcpw` | |
 | `autologon.yaml` | `autologon` | `win_workman_autologon_restart` |
+| `time_sync.yaml` | `w32time-on`: NTP servers on a workgroup host, the domain hierarchy on a member, then a resync | `win_workman_w32time_mode`, `w32time_servers`, `win_workman_w32time_poll_interval` |
 | `seb_classroom.yaml` | `seb`, `seb-deploy` (default group `students`) | `win_workman_seb_account_chooser` |
 | `uup_wim_build.yaml` | `uup_wim-<action>`, on `uup_wim_host` | not a step: a template of its own |
 | `win_iso_build.yaml` | `win_iso` role, on `localhost` or `win_iso_host` | not a step: a template of its own, no limit |
@@ -149,6 +151,17 @@ wol → sysinfo (os-security-wu) → maint_lock → wu_optional (upgrades) → w
 ```
 wol → maint_wim_scan (fail_on_repairable: false) → [approval] maint_wim_repair → maint_sfc ─ always ─▶ wf_report
 ```
+
+**Clocks**, e.g. on Monday mornings or after the holidays:
+
+```
+wol → time_check → time_sync ─ always ─▶ wf_report
+```
+
+`time_sync` takes the servers from `win_workman_w32time_servers` in the lab's
+`group_vars`, or from the survey's `w32time_servers` (commas). Domain members
+ignore them and follow their DC. With `web_lock` on, a server outside the lab
+network is blocked: use one inside it, or allow it in `win_workman_web_lock_allow`.
 
 Every step after `maint_lock` that can fail should reach `maint_unlock` through
 an "always" link, directly or through the steps after it: a workflow that stops

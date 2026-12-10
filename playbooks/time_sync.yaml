@@ -1,0 +1,32 @@
+---
+# Windows Time: sets where each host takes its time from, then resyncs it. A
+# domain member follows its DC (domain hierarchy); any other host polls the NTP
+# servers of win_workman_w32time_servers, best set in the lab's group_vars.
+# Any offset is corrected, however large.
+#
+# Survey: win_workman_w32time_mode (choice auto, ntp, domain; auto)
+#         w32time_servers (text; default empty = win_workman_w32time_servers of
+#           the inventory, else time.windows.com) servers joined by commas
+#         win_workman_w32time_poll_interval (int, 3600) longest poll, seconds
+# Passes on: wf_hosts, wf_unreachable, wf_failed (see tasks/wf_step.yaml)
+#            wf_w32time, {host: {mode, source, offset, offset_before, last_sync, verdict}}
+- name: Time sync
+  hosts: "{{ wf_hosts | default(target_hosts | default('win_managed' if 'win_managed' in groups else 'lab_win')) }}"
+  gather_facts: false
+  vars:
+    w32time_servers: ""
+  tasks:
+    - name: Take the servers of the survey
+      ansible.builtin.set_fact:
+        win_workman_w32time_servers: "{{ w32time_servers }}"
+      when: w32time_servers | string | trim | length > 0
+
+    - name: Set the time source and resync
+      ansible.builtin.import_tasks: tasks/wf_step.yaml
+      vars:
+        wf_step: time_sync
+        wf_step_tasks:
+          - w32time-on
+        wf_step_publish:
+          wf_w32time: win_workman_w32time
+        wf_step_publish_keys: [mode, source, offset, offset_before, last_sync, verdict]

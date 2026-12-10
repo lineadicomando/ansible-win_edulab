@@ -1,0 +1,29 @@
+---
+# Included by tests/w32time.yaml: moves the clock by w32time_test_shift seconds,
+# resyncs, and checks that the offset was seen and corrected.
+- name: Move the clock
+  ansible.windows.win_powershell:
+    script: |
+      param([int]$Seconds)
+      Set-Date -Adjust ([TimeSpan]::FromSeconds($Seconds)) | Out-Null
+    parameters:
+      Seconds: "{{ w32time_test_shift | int }}"
+
+- name: Resync
+  ansible.builtin.include_role:
+    name: lineadicomando.win_workman.dispatcher
+  vars:
+    win_workman_w32time_servers: "{{ w32time_test_servers | default(['time.windows.com']) }}"
+    win_workman_tasks: [w32time-resync]
+
+- name: Check the clock was corrected
+  ansible.builtin.assert:
+    that:
+      - win_workman_w32time_result is changed
+      # stripchart: negative when the host is ahead
+      - (win_workman_w32time.offset_before | float + (w32time_test_shift | float)) | abs < 30
+      - win_workman_w32time.offset | float | abs <= 2
+      # the last sync is stamped after the move, not before (else: stale)
+      - win_workman_w32time.verdict == 'ok'
+    fail_msg: "shift {{ w32time_test_shift }} s: {{ win_workman_w32time }}"
+    quiet: true

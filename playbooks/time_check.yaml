@@ -1,0 +1,23 @@
+---
+# Read-only: how far each host's clock is off, where it takes its time from,
+# when it last synced, the clock jumps since boot, and a verdict (ok, offset,
+# stale, cmos, unreachable, dc_no_ntp, policy). Fails no host for being off:
+# wf_report.yaml prints the verdicts.
+#
+# Survey: win_workman_w32time_max_offset (int, 2) seconds above which a host is
+#           reported as off
+# Passes on: wf_hosts, wf_unreachable, wf_failed (see tasks/wf_step.yaml)
+#            wf_w32time, {host: {mode, source, offset, last_sync, verdict}}
+- name: Time check
+  hosts: "{{ wf_hosts | default(target_hosts | default('win_managed' if 'win_managed' in groups else 'lab_win')) }}"
+  gather_facts: false
+  tasks:
+    - name: Check the clock
+      ansible.builtin.import_tasks: tasks/wf_step.yaml
+      vars:
+        wf_step: time_check
+        wf_step_tasks:
+          - w32time-info
+        wf_step_publish:
+          wf_w32time: win_workman_w32time
+        wf_step_publish_keys: [mode, source, offset, last_sync, verdict]

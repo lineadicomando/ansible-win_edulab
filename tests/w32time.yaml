@@ -1,0 +1,329 @@
+---
+# Test for the w32time role: the Windows Time service on a workgroup host and on
+# a domain member.
+#
+#   ansible-playbook tests/w32time.yaml                       # workgroup, from the baseline
+#   ansible-playbook tests/w32time.yaml -e w32time_test=domain  # on a domain already up
+#
+# workgroup (reverts test_host, default teacher, to its baseline):
+#   1. info on the untouched host: ntp mode, time.windows.com,0x9
+#   2. on with two public servers other than the default: client mode (0x8),
+#      poll 2^10-2^11, service automatic (delayed), offset within the limit;
+#      a second on changes nothing
+#   3. resync corrects the clock moved +1 h, +2 days (past the 15 h phase
+#      correction limit, which is then back as it was) and -1 day
+#   4. after a restart of the service the host syncs at once, not after a
+#      whole poll interval
+#   5. the domain mode is refused; an unknown server fails resync and info
+#      says unreachable
+#   6. off gives back the Windows defaults
+# domain (test_host joined by tests/samba_dc.yaml -e domain_hosts=teacher):
+#   1. info and on: domain mode, NT5DS, time from the DC
+#   2. ntp refused without override; with it the servers are set, off goes
+#      back to NT5DS
+#   3. resync corrects +30 s (slewed for minutes unless the role steps it),
+#      +10 min (past the Kerberos skew) and +2 days from the DC
+#   4. a W32Time policy: info says policy, on writes nothing
+#   5. chrony stopped on the DC: info says dc_no_ntp
+# Every step asserts its outcome, so a green run is a passing test.
+
+- name: Revert to baseline
+  ansible.builtin.import_playbook: virsh.yaml
+  when: (w32time_test | default('workgroup')) == 'workgroup'
+  vars:
+    vm: ["{{ test_host | default('teacher') }}"]
+    cmd: snapshot-revert
+    snapshot: baseline
+
+- name: Wake the test host
+  ansible.builtin.import_playbook: ../playbooks/wol.yaml
+  vars:
+    target_hosts: "{{ test_host | default('teacher') }}"
+
+- name: Windows Time - workgroup
+  hosts: "{{ test_host | default('teacher') }}"
+  gather_facts: false
+  vars:
+    w32time_test_servers: [ntp1.inrim.it, ntp2.inrim.it]
+    w32time_test_refused: []
+  tasks:
+    - name: Run the workgroup test
+      when: (w32time_test | default('workgroup')) == 'workgroup'
+      block:
+        # ---- 1. untouched ---------------------------------------------------
+        - name: Read the time state of the untouched host
+          ansible.builtin.include_role:
+            name: lineadicomando.win_workman.dispatcher
+          vars:
+            win_workman_tasks: [w32time-info]
+
+        - name: Check the Windows defaults
+          ansible.builtin.assert:
+            that:
+              - win_workman_w32time.membership == 'workgroup'
+              - win_workman_w32time.mode == 'ntp'
+              - win_workman_w32time.config.servers == 'time.windows.com,0x9'
+              - win_workman_w32time.config.max_poll == 15
+            quiet: true
+
+        # ---- 2. on ----------------------------------------------------------
+        - name: Set two public servers
+          ansible.builtin.include_role:
+            name: lineadicomando.win_workman.dispatcher
+          vars:
+            win_workman_w32time_servers: "{{ w32time_test_servers }}"
+            win_workman_tasks: [w32time-on]
+
+        - name: Check the configuration and the offset
+          ansible.builtin.assert:
+            that:
+              - win_workman_w32time_result is changed
+              - win_workman_w32time.config.servers == 'ntp1.inrim.it,0x8 ntp2.inrim.it,0x8'
+              - win_workman_w32time.config.min_poll == 10
+              - win_workman_w32time.config.max_poll == 11
+              - win_workman_w32time.config.service is match('Running, start 2 delayed')
+              - win_workman_w32time.offset | float | abs <= 2
+              - win_workman_w32time.source is match('ntp[12]\.inrim\.it')
+              - win_workman_w32time.verdict == 'ok'
+            quiet: true
+
+        - name: Run on again
+          ansible.builtin.include_role:
+            name: lineadicomando.win_workman.dispatcher
+          vars:
+            win_workman_w32time_servers: "{{ w32time_test_servers }}"
+            win_workman_tasks: [w32time-on]
+
+        - name: Check that nothing changed
+          ansible.builtin.assert:
+            that: win_workman_w32time_result is not changed
+            quiet: true
+
+        # ---- 3. resync ------------------------------------------------------
+        - name: Move the clock and resync
+          ansible.builtin.include_tasks: w32time_shift.yaml
+          loop: [3600, 172800, -86400]
+          loop_control:
+            loop_var: w32time_test_shift
+
+        - name: Read the phase correction limits
+          ansible.windows.win_powershell:
+            script: |
+              $c = Get-ItemProperty HKLM:\SYSTEM\CurrentControlSet\Services\W32Time\Config
+              $Ansible.Changed = $false
+              [ordered]@{ pos = [uint32]$c.MaxPosPhaseCorrection; neg = [uint32]$c.MaxNegPhaseCorrection }
+          register: w32time_test_limits
+
+        - name: Check that the limits are back
+          ansible.builtin.assert:
+            that:
+              - w32time_test_limits.output[0].pos == 54000
+              - w32time_test_limits.output[0].neg == 54000
+            quiet: true
+
+        # ---- 4. sync at start -----------------------------------------------
+        - name: Restart the service and wait for its first poll
+          ansible.windows.win_powershell:
+            script: |
+              Restart-Service W32Time
+              Start-Sleep -Seconds 45
+
+        - name: Read the time state after the restart
+          ansible.builtin.include_role:
+            name: lineadicomando.win_workman.dispatcher
+          vars:
+            win_workman_w32time_servers: "{{ w32time_test_servers }}"
+            win_workman_tasks: [w32time-info]
+
+        - name: Check that the host synced at once
+          ansible.builtin.assert:
+            that:
+              - win_workman_w32time.source is match('ntp[12]\.inrim\.it')
+              - win_workman_w32time.verdict == 'ok'
+            quiet: true
+
+        # ---- 5. refusals and failures ---------------------------------------
+        - name: The domain mode is refused on a workgroup host
+          block:
+            - name: Run on with the domain mode
+              ansible.builtin.include_role:
+                name: lineadicomando.win_workman.dispatcher
+              vars:
+                win_workman_tasks: [w32time-on-domain]
+          rescue:
+            - name: Record the refusal
+              ansible.builtin.set_fact:
+                w32time_test_refused: "{{ w32time_test_refused + ['domain'] }}"
+
+        - name: An unknown server fails resync
+          block:
+            - name: Run on with a server that does not exist
+              ansible.builtin.include_role:
+                name: lineadicomando.win_workman.dispatcher
+              vars:
+                win_workman_w32time_servers: [ntp.invalid]
+                win_workman_w32time_resync_timeout: 15
+                win_workman_tasks: [w32time-on]
+          rescue:
+            - name: Record the failure
+              ansible.builtin.set_fact:
+                w32time_test_refused: "{{ w32time_test_refused + ['unknown'] }}"
+
+        - name: Read the time state with the unknown server
+          ansible.builtin.include_role:
+            name: lineadicomando.win_workman.dispatcher
+          vars:
+            win_workman_tasks: [w32time-info]
+
+        - name: Check the refusals and the verdict
+          ansible.builtin.assert:
+            that:
+              - w32time_test_refused == ['domain', 'unknown']
+              - win_workman_w32time.verdict == 'unreachable'
+            quiet: true
+
+        # ---- 6. off ---------------------------------------------------------
+        - name: Go back to the Windows defaults
+          ansible.builtin.include_role:
+            name: lineadicomando.win_workman.dispatcher
+          vars:
+            win_workman_tasks: [w32time-off]
+
+        - name: Check the Windows defaults are back
+          ansible.builtin.assert:
+            that:
+              - win_workman_w32time.config.servers == 'time.windows.com,0x9'
+              - win_workman_w32time.config.min_poll == 10
+              - win_workman_w32time.config.max_poll == 15
+            quiet: true
+
+- name: Windows Time - domain member
+  hosts: "{{ test_host | default('teacher') }}"
+  gather_facts: false
+  vars:
+    w32time_test_refused: []
+    w32time_test_dc: "{{ groups['samba_dc'] | first }}"
+  tasks:
+    - name: Run the domain test
+      when: (w32time_test | default('workgroup')) == 'domain'
+      block:
+        # ---- 1. info and on -------------------------------------------------
+        - name: Set the domain hierarchy
+          ansible.builtin.include_role:
+            name: lineadicomando.win_workman.dispatcher
+          vars:
+            win_workman_tasks: [w32time-info, w32time-on]
+
+        - name: Check the domain mode
+          ansible.builtin.assert:
+            that:
+              - win_workman_w32time.membership == 'domain'
+              - win_workman_w32time.mode == 'domain'
+              - win_workman_w32time.config.type == 'NT5DS'
+              - win_workman_w32time.offset | float | abs <= 2
+              - win_workman_w32time.verdict == 'ok'
+            quiet: true
+
+        # ---- 2. ntp on a member ---------------------------------------------
+        - name: The ntp mode is refused without override
+          block:
+            - name: Run on with the ntp mode
+              ansible.builtin.include_role:
+                name: lineadicomando.win_workman.dispatcher
+              vars:
+                win_workman_tasks: [w32time-on-ntp]
+          rescue:
+            - name: Record the refusal
+              ansible.builtin.set_fact:
+                w32time_test_refused: "{{ w32time_test_refused + ['ntp'] }}"
+
+        - name: Set the ntp mode with override
+          ansible.builtin.include_role:
+            name: lineadicomando.win_workman.dispatcher
+          vars:
+            win_workman_w32time_servers: [ntp1.inrim.it, ntp2.inrim.it]
+            win_workman_w32time_override_domain: true
+            win_workman_tasks: [w32time-on-ntp]
+
+        - name: Check the override
+          ansible.builtin.assert:
+            that:
+              - w32time_test_refused == ['ntp']
+              - win_workman_w32time.config.type == 'NTP'
+              - win_workman_w32time.source is match('ntp[12]\.inrim\.it')
+            quiet: true
+
+        - name: Go back to the domain hierarchy
+          ansible.builtin.include_role:
+            name: lineadicomando.win_workman.dispatcher
+          vars:
+            win_workman_tasks: [w32time-off, w32time-on]
+
+        - name: Check NT5DS is back
+          ansible.builtin.assert:
+            that:
+              - win_workman_w32time.config.type == 'NT5DS'
+              - win_workman_w32time.verdict == 'ok'
+            quiet: true
+
+        # ---- 3. resync from the DC ------------------------------------------
+        - name: Move the clock and resync from the DC
+          ansible.builtin.include_tasks: w32time_shift.yaml
+          loop: [30, 600, 172800]
+          loop_control:
+            loop_var: w32time_test_shift
+
+        # ---- 4. policy ------------------------------------------------------
+        - name: Set a W32Time policy
+          ansible.windows.win_regedit:
+            path: HKLM:\SOFTWARE\Policies\Microsoft\W32Time\Parameters
+            name: Type
+            data: NT5DS
+            type: string
+
+        - name: Run on under the policy
+          ansible.builtin.include_role:
+            name: lineadicomando.win_workman.dispatcher
+          vars:
+            win_workman_tasks: [w32time-on]
+
+        - name: Check that the policy wins
+          ansible.builtin.assert:
+            that:
+              - win_workman_w32time.verdict == 'policy'
+              - win_workman_w32time_result is not changed
+            quiet: true
+
+        - name: Remove the W32Time policy
+          ansible.windows.win_regedit:
+            path: HKLM:\SOFTWARE\Policies\Microsoft\W32Time
+            state: absent
+            delete_key: true
+
+        # ---- 5. a DC without NTP --------------------------------------------
+        - name: Check a DC that gives no time
+          block:
+            - name: Stop chrony on the DC
+              ansible.builtin.systemd_service:
+                name: chrony
+                state: stopped
+              delegate_to: "{{ w32time_test_dc }}"
+              become: true
+
+            - name: Read the time state
+              ansible.builtin.include_role:
+                name: lineadicomando.win_workman.dispatcher
+              vars:
+                win_workman_tasks: [w32time-info]
+
+            - name: Check the verdict
+              ansible.builtin.assert:
+                that: win_workman_w32time.verdict == 'dc_no_ntp'
+                quiet: true
+          always:
+            - name: Start chrony on the DC
+              ansible.builtin.systemd_service:
+                name: chrony
+                state: started
+              delegate_to: "{{ w32time_test_dc }}"
+              become: true

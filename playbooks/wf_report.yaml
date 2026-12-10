@@ -16,7 +16,7 @@
 # Survey: wf_fail_on_unreachable (bool, false) also fail when hosts never
 #         answered; by default a PC switched off is reported, not a failure
 # Reads: wf_hosts, wf_unreachable, wf_failed, wf_locked, and the reports steps pass
-#        on (wf_wu_scan, wf_wu_report, wf_sysinfo)
+#        on (wf_wu_scan, wf_wu_report, wf_sysinfo, wf_w32time)
 - name: Workflow report
   hosts: localhost
   gather_facts: false
@@ -75,6 +75,18 @@
           {%- endfor -%}
           {{ ns.lines }}
       when: wf_sysinfo | default({}) | length > 0
+
+    - name: Report the clocks
+      ansible.builtin.debug:
+        msg: >-
+          {%- set ns = namespace(lines=[]) -%}
+          {%- for h, r in wf_w32time.items() -%}
+            {%- set off = ('%+.3f s' | format(r.offset | float)) if r.offset is not none else 'offset unknown' -%}
+            {%- set ns.lines = ns.lines + [h ~ ': ' ~ r.verdict ~ ', ' ~ off ~ ' from ' ~ (r.source | default('no source', true))
+                ~ ((' (was ' ~ ('%+.3f s' | format(r.offset_before | float)) ~ ')') if r.offset_before is defined and r.offset_before is not none else '')] -%}
+          {%- endfor -%}
+          {{ ns.lines }}
+      when: wf_w32time | default({}) | length > 0
 
     - name: Fail if hosts failed or were left locked
       ansible.builtin.fail:

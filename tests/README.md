@@ -38,6 +38,7 @@ runs, and asserts every step: a green run is a passing test.
 | `lock.yaml` | `lock`: on/off give back notice, last username setting, logon right and user list (logon screen restarted); repeated calls, fallback users, reset; about 40 minutes | one Windows |
 | `web_lock.yaml` | `web_lock`: Internet cut by address and by name, lab network and DNS kept, allowed address, names refused, firewall profiles given back | one Windows |
 | `autoshutdown.yaml` | `autoshutdown`: schedule forms, validation, off; the task fires daily and weekly, and not on other days | one to three Windows |
+| `w32time.yaml` | `w32time`: Windows defaults, NTP servers in client mode, idempotence, resync of +1 h, +2 days and -1 day, sync at service start, refusals, `off`; with `-e w32time_test=domain`, on a domain already up: domain hierarchy, `ntp` override, resync from the DC, policy, a DC without NTP (`w32time_shift.yaml` is its include) | one Windows; DC for `domain` |
 | `shutdown_wait.yaml` | `shutdown` waits for the host to go offline, fails on a cancelled shutdown, returns at once with `win_workman_shutdown_wait=false` or `shutdown-no_wait`; no revert | one Windows |
 | `shutdown_if_nouser.yaml` | `shutdown-if-nouser`: stays on with an Active or Disconnected session, shuts down without | one Windows |
 | `usr_zed.yaml` | Per-user deferred install (`usr` action) with domain users, on `zed`; builds the domain first | DC, one Windows |
