@@ -382,17 +382,20 @@ one as `store:win_iso/<name>-unattended.iso`. It copies the ISO out with `fleet
 store read` (the store is the service account's) into a private folder of
 `/var/tmp` (`WIN_USB_TMPDIR`), removed when it ends, however it ends; over SSH it
 attaches the ISO with sudo, as udisks serves only a desktop session. With this
-project added to fleet as a git project, an administrator takes the script from
-fleet's copy, the revision runs use:
+project added to fleet as a git project, an administrator extracts the script
+from fleet's copy, the revision runs use, into a home (`~/fleet/<project>/` by
+default), executable:
 
 ```bash
-fleet file read --id <project> --path tools/win_usb.sh --json \
-  | python3 -c 'import json,sys; sys.stdout.write(json.load(sys.stdin)["content"])' > ~/win_usb.sh
-bash ~/win_usb.sh
+fleet project extract <project> tools/win_usb.sh
+~/fleet/<project>/tools/win_usb.sh
 ```
 
-`fleet file read` is for administrators only: an operator runs it from a clone of
-this repository.
+or "Extract" beside "Download" on the script in the project's files. It is not
+updated by itself: `fleet project extracted` says when the project has changed it,
+`fleet project extracted --update` takes the change after showing it. Extracting is
+for administrators only: an operator runs the script from a clone of this
+repository.
 
 **Do not leave out `win_workman_win_iso_work_dir`**: the build tree holds the password
 in clear, and by default it is made next to the output, in the store, where a run
