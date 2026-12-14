@@ -30,8 +30,8 @@
             name: lineadicomando.win_workman.dispatcher
           vars:
             win_workman_tasks:
+              - "restart-settle"
               - "lock"
-              - "restart-if-pending"
               - "chkdsk"
               - "wim-scan"
               - "sfc"

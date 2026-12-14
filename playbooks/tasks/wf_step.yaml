@@ -46,9 +46,15 @@
 #   wf_failed             {host: "step: message"}, accumulated over the steps
 #
 # A host that answers the gate and then drops its connection half-way through a
-# task is not rescued: Ansible does not hand an unreachable host to a rescue,
-# and a play-level ignore_unreachable would let the tasks after it pass over the
-# host unnoticed. It is recorded in wf_failed and the step fails (exit code 4).
+# task (Windows completing an update reboots on its own, a teacher restarts it)
+# is not rescued: Ansible does not hand an unreachable host to a rescue, and an
+# ignore_unreachable would let the tasks after it run on, against a host down
+# or just rebooted. Ansible takes it out of the play instead, and it is
+# recorded in wf_failed as "connection lost during the step". Without
+# wf_tolerant the step then fails (exit code 4); with wf_tolerant its
+# unreachable state is cleared at the end, so the step succeeds for the others.
+# That ends the play: wf_step.yaml must be the last thing in it. When every
+# host is lost, no host is left to clear them, and the step fails.
 # set_stats does not reach the following plays of the same ansible-playbook
 # run: wf_* only travels between the steps of a cockpit-fleet workflow.
 
@@ -172,3 +178,18 @@
   when:
     - not (wf_tolerant | default(false) | bool)
     - wf_host_state != 'ok'
+
+# Ansible resumes a cleared host at the task after the one it lost, but the
+# linear strategy only picks up such tasks once past the last task of the play:
+# end_play, the very next one, completes the cleared hosts before they run any.
+- name: Keep a host lost during the step from failing the run
+  when:
+    - wf_tolerant | default(false) | bool
+    - ansible_play_hosts | length < ansible_play_hosts_all | length
+  run_once: true
+  block:
+    - name: Clear the unreachable state of the hosts lost
+      ansible.builtin.meta: clear_host_errors
+
+    - name: End the play before they resume
+      ansible.builtin.meta: end_play

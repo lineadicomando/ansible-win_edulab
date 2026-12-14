@@ -1,8 +1,15 @@
 ---
-# A managed PC that never answers, for tests/wf_step.yaml: an address of
-# TEST-NET-1 (RFC 5737), which no machine has. Added to the inventory of the
-# runs the test starts, never to the one the test itself runs on.
+# Managed PCs that misbehave, for tests/wf_step.yaml, added to the inventory of
+# the runs the test starts, never to the one the test itself runs on:
+#   ghost  never answers: an address of TEST-NET-1 (RFC 5737), which no
+#          machine has
+#   lost   answers the gate as the test VM named by wf_test_lost_as, then drops
+#          out at the first task after it, as a PC that Windows reboots
+#          half-way through a step: its address becomes ghost's once the gate
+#          has registered _wf_gate
 win_managed:
   hosts:
     ghost:
       ansible_host: 192.0.2.1
+    lost:
+      ansible_host: "{{ hostvars[wf_test_lost_as | default('teacher')].ansible_host if _wf_gate is not defined else '192.0.2.1' }}"

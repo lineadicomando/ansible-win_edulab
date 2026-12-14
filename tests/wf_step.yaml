@@ -28,6 +28,9 @@
 #      wf_fail_on_unreachable, fails on a host left in wf_locked
 #   9. a step that fails without wf_tolerant fails the host and the run, after
 #      recording it in wf_failed
+#  10. a host that answers the gate and drops out half-way (lost, in
+#      wf_step/ghost.yaml) is recorded in wf_failed; with wf_tolerant the step
+#      still succeeds for the other host, without it the run fails (exit code 4)
 # Every step asserts its outcome, so a green run is a passing test.
 
 - name: Revert to baseline
@@ -299,4 +302,49 @@
           - wf_test.recap[wf_test_host].rescued == 1
           - wf_test.stats.wf_hosts == []
           - wf_test.stats.wf_failed | list == [wf_test_host]
+        fail_msg: "{{ wf_test | to_json }}"
+
+    # ---- 10. a host lost half-way through the step ----------------------------
+
+    - name: Run a step on the host and on one lost after the gate, tolerant
+      ansible.builtin.include_tasks: wf_step/run_step.yaml
+      vars:
+        wf_test_playbook: win_wm
+        wf_test_passed_on: {}
+        wf_test_vars:
+          target_hosts: "{{ wf_test_host }},lost"
+          t: "{{ wf_test_ok }}"
+          wf_test_lost_as: "{{ wf_test_host }}"
+          wf_connect_timeout: "{{ wf_test_gate }}"
+          wf_tolerant: true
+
+    - name: Assert the run succeeded and recorded the lost host
+      ansible.builtin.assert:
+        that:
+          - wf_test.rc == 0
+          - wf_test.recap[wf_test_host].failures == 0
+          - wf_test.recap.lost.unreachable == 1
+          - wf_test.stats.wf_hosts == [wf_test_host]
+          - wf_test.stats.wf_failed | list == ['lost']
+          - "wf_test.stats.wf_failed.lost is search('connection lost')"
+        fail_msg: "{{ wf_test | to_json }}"
+
+    - name: Run the same step by hand
+      ansible.builtin.include_tasks: wf_step/run_step.yaml
+      vars:
+        wf_test_playbook: win_wm
+        wf_test_passed_on: {}
+        wf_test_vars:
+          target_hosts: "{{ wf_test_host }},lost"
+          t: "{{ wf_test_ok }}"
+          wf_test_lost_as: "{{ wf_test_host }}"
+          wf_connect_timeout: "{{ wf_test_gate }}"
+
+    - name: Assert the run failed on the lost host, and passed the other on
+      ansible.builtin.assert:
+        that:
+          - wf_test.rc == 4
+          - wf_test.recap.lost.unreachable == 1
+          - wf_test.stats.wf_hosts == [wf_test_host]
+          - wf_test.stats.wf_failed | list == ['lost']
         fail_msg: "{{ wf_test | to_json }}"

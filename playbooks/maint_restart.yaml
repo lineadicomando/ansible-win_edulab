@@ -1,10 +1,15 @@
 ---
 # Restarts the hosts, or only those with a reboot pending (CBS, Windows Update,
-# PendingFileRenameOperations), waiting until they are back.
+# PendingFileRenameOperations), waiting until they are back; or lets hosts just
+# switched on settle (restart-settle): waits until Windows has finished
+# completing at boot the updates it prepared, and the reboots it makes on its
+# own for them, then restarts while a reboot is pending.
 #
-# Workflow: restart_when=pending before the checks (sfc refuses to scan with a
-# repair pending), restart_when=always as the last step after the unlock.
-# Survey: restart_when (choice: always, pending; default always)
+# Workflow: restart_when=settle right after wol, before the checks (a reboot of
+# Windows in the middle of chkdsk loses the host, sfc refuses to scan with a
+# repair pending); restart_when=always as the last step after the unlock.
+# Survey: restart_when (choice: always, pending, settle; default always),
+#         win_workman_restart_settle_timeout (int, 1800)
 # Passes on: wf_hosts, wf_unreachable, wf_failed (see tasks/wf_step.yaml)
 - name: Restart
   hosts: "{{ wf_hosts | default(target_hosts | default('win_managed' if 'win_managed' in groups else 'lab_win')) }}"
@@ -14,8 +19,8 @@
   tasks:
     - name: Check restart_when
       ansible.builtin.assert:
-        that: restart_when in ['always', 'pending']
-        fail_msg: "restart_when must be always or pending, not {{ restart_when }}"
+        that: restart_when in ['always', 'pending', 'settle']
+        fail_msg: "restart_when must be always, pending or settle, not {{ restart_when }}"
         quiet: true
       run_once: true
 
@@ -24,4 +29,4 @@
       vars:
         wf_step: restart
         wf_step_tasks:
-          - "{{ 'restart-if-pending' if restart_when == 'pending' else 'restart' }}"
+          - "{{ {'pending': 'restart-if-pending', 'settle': 'restart-settle'}[restart_when] | default('restart') }}"

@@ -63,9 +63,22 @@ the template's variables. Where a playbook builds a task string from an answer
 value it does not know.
 
 **A host lost half-way.** A host that answers the gate and then drops its
-connection during a task cannot be rescued (Ansible hands no unreachable host
-to a rescue): it is recorded in `wf_failed` and the step fails with exit code
-4. `maint_unlock`, linked with "always", still unlocks it once it is back.
+connection during a task (Windows rebooting on its own to complete an update, a
+restart from the teacher's console) cannot be rescued: Ansible hands no
+unreachable host to a rescue, and takes it out of the play. It is recorded in
+`wf_failed` ("connection lost during the step"). With `wf_tolerant` the step
+then succeeds for the others, its unreachable state cleared at the end of the
+play; without it, or when every host was lost, the step fails with exit code 4.
+`maint_unlock`, linked with "always", still unlocks it once it is back.
+
+**After Wake-on-LAN, let the PCs settle.** Windows completes at boot the updates
+it prepared before the shutdown, and some take a second reboot that it makes on
+its own a few minutes later, when sshd already answers: the next step loses
+those PCs. `maint_restart` with `restart_when=settle` (`restart-settle`) waits
+until servicing is idle, riding out those reboots, then restarts the PCs that
+still have a reboot pending (a Fast Startup shutdown carries it over to the next
+boot). A PC not ready within `win_workman_restart_settle_timeout` is set aside
+in `wf_failed` with what Windows was doing.
 
 ## Catalogue
 
@@ -73,7 +86,7 @@ to a rescue): it is recorded in `wf_failed` and the step fails with exit code
 |---|---|---|
 | **Power and reachability** | | |
 | `wol.yaml` | `wol`, then the gate | `win_workman_wol_timeout`, `wf_connect_timeout` |
-| `maint_restart.yaml` | `restart` or `restart-if-pending` | `restart_when` (always, pending) |
+| `maint_restart.yaml` | `restart`, `restart-if-pending` or `restart-settle` | `restart_when` (always, pending, settle), `win_workman_restart_settle_timeout` |
 | `shutdown.yaml` | `shutdown` | |
 | **Maintenance** | | |
 | `maint_lock.yaml` | `lock` | `win_workman_mode_title`, `_text`, `_force_logoff` |
@@ -121,9 +134,9 @@ has no limit (it runs on `localhost`).
 **Monthly maintenance**
 
 ```
-wol → maint_lock → maint_restart (pending) → maint_chkdsk → maint_wim_scan → maint_sfc → maint_optimize
-                                                                                              │
-      maint_unlock ◀── always ─────────────────────────────────────────────────────────────────┘
+wol → maint_restart (settle) → maint_lock → maint_chkdsk → maint_wim_scan → maint_sfc → maint_optimize
+                                                                                             │
+      maint_unlock ◀── always ────────────────────────────────────────────────────────────────┘
           │ always
       maint_restart (always) ── always ──▶ wf_report
 ```
