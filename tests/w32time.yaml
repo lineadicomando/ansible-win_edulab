@@ -25,6 +25,11 @@
 #      +10 min (past the Kerberos skew) and +2 days from the DC
 #   4. a W32Time policy: info says policy, on writes nothing
 #   5. chrony stopped on the DC: info says dc_no_ntp
+#   6. DNS that does not find the DC: on in auto fails with dc_not_found and
+#      keeps the working NTP source the host had; with the DNS back, on sets
+#      the domain hierarchy
+#   7. computer account password changed on the DC and the secure channel set
+#      up again: on fails with secure_channel; the channel is repaired after
 # Every step asserts its outcome, so a green run is a passing test.
 
 - name: Revert to baseline
@@ -327,3 +332,139 @@
                 state: started
               delegate_to: "{{ w32time_test_dc }}"
               become: true
+
+        # ---- 6. a DNS that does not find the DC -----------------------------
+        - name: Set a working NTP source, as on a host set up by hand
+          ansible.builtin.include_role:
+            name: lineadicomando.win_workman.dispatcher
+          vars:
+            win_workman_w32time_servers: [ntp1.inrim.it, ntp2.inrim.it]
+            win_workman_w32time_override_domain: true
+            win_workman_tasks: [w32time-on-ntp]
+
+        - name: Check a member whose DNS does not find the DC
+          block:
+            - name: Point the DNS of the host at its gateway, which does not know the domain
+              ansible.windows.win_powershell:
+                script: |
+                  $ip = Get-NetIPConfiguration | Where-Object { $_.IPv4DefaultGateway } | Select-Object -First 1
+                  $Ansible.Result = @{
+                    index = $ip.InterfaceIndex
+                    dns = @($ip.DNSServer | Where-Object { $_.AddressFamily -eq 2 } | ForEach-Object { $_.ServerAddresses })
+                  }
+                  Set-DnsClientServerAddress -InterfaceIndex $ip.InterfaceIndex -ServerAddresses $ip.IPv4DefaultGateway.NextHop
+                  Clear-DnsClientCache
+              register: w32time_test_dns
+
+            - name: Run on in auto
+              block:
+                - name: Run on
+                  ansible.builtin.include_role:
+                    name: lineadicomando.win_workman.dispatcher
+                  vars:
+                    win_workman_tasks: [w32time-on]
+              rescue:
+                - name: Record the failure
+                  ansible.builtin.set_fact:
+                    w32time_test_refused: "{{ w32time_test_refused + ['dc_not_found'] }}"
+
+            - name: Check the verdict and that the NTP source stayed
+              ansible.builtin.assert:
+                that:
+                  - "'dc_not_found' in w32time_test_refused"
+                  - win_workman_w32time.verdict == 'dc_not_found'
+                  - win_workman_w32time.dc.name is none
+                  - win_workman_w32time.config_before.type == 'NTP'
+                  - win_workman_w32time.config.type == 'NTP'
+                  - win_workman_w32time.source is match('ntp[12]\.inrim\.it')
+                quiet: true
+          always:
+            - name: Give the host its DNS servers back
+              ansible.windows.win_powershell:
+                parameters:
+                  Index: "{{ w32time_test_dns.result.index }}"
+                  Servers: "{{ w32time_test_dns.result.dns }}"
+                script: |
+                  param([int]$Index, [string[]]$Servers)
+                  Set-DnsClientServerAddress -InterfaceIndex $Index -ServerAddresses $Servers
+                  Clear-DnsClientCache
+              when: w32time_test_dns.result.dns | default([]) | length > 0
+
+        - name: Set the domain hierarchy, now that the DC is found
+          ansible.builtin.include_role:
+            name: lineadicomando.win_workman.dispatcher
+          vars:
+            win_workman_tasks: [w32time-on]
+
+        - name: Check NT5DS and the DC
+          ansible.builtin.assert:
+            that:
+              - win_workman_w32time.config.type == 'NT5DS'
+              - win_workman_w32time.dc.name is not none
+              - win_workman_w32time.dc.secure_channel.code == 0
+              - win_workman_w32time.verdict == 'ok'
+            quiet: true
+
+        # ---- 7. a computer account the DC refuses ---------------------------
+        - name: Check a member whose computer account the DC refuses
+          block:
+            - name: Read the computer name
+              ansible.windows.win_powershell:
+                script: $Ansible.Result = $env:COMPUTERNAME
+              changed_when: false
+              register: w32time_test_computer
+
+            - name: Change the computer account password on the DC
+              ansible.builtin.command:
+                argv:
+                  - samba-tool
+                  - user
+                  - setpassword
+                  - "{{ w32time_test_computer.result }}$"
+                  - "--newpassword={{ lookup('ansible.builtin.password', '/dev/null', length=24, chars=['ascii_letters', 'digits']) }}aA1."
+              delegate_to: "{{ w32time_test_dc }}"
+              become: true
+              no_log: true
+              changed_when: true
+
+            # Netlogon keeps the channel it has: the refusal shows when the
+            # channel is set up again, as at the next start of the host.
+            - name: Set up the secure channel again, as a restart would
+              ansible.windows.win_command:
+                argv: [nltest, "/sc_reset:{{ win_workman_domain_name }}"]
+              register: w32time_test_reset
+              changed_when: true
+              failed_when: false
+
+            - name: Run on
+              block:
+                - name: Run on with the refused account
+                  ansible.builtin.include_role:
+                    name: lineadicomando.win_workman.dispatcher
+                  vars:
+                    win_workman_tasks: [w32time-on]
+              rescue:
+                - name: Record the failure
+                  ansible.builtin.set_fact:
+                    w32time_test_refused: "{{ w32time_test_refused + ['secure_channel'] }}"
+
+            - name: Check the verdict
+              ansible.builtin.assert:
+                that:
+                  - "'secure_channel' in w32time_test_refused"
+                  - win_workman_w32time.verdict == 'secure_channel'
+                  - win_workman_w32time.dc.name is not none
+                  - win_workman_w32time.dc.secure_channel.code != 0
+                quiet: true
+          always:
+            - name: Repair the secure channel
+              ansible.windows.win_powershell:
+                sensitive_parameters:
+                  - name: Credential
+                    username: "{{ win_workman_domain_name }}\\{{ win_workman_domain_admin_user }}"
+                    password: "{{ win_workman_domain_admin_password }}"
+                script: |
+                  param([pscredential]$Credential)
+                  $Ansible.Result = Test-ComputerSecureChannel -Repair -Credential $Credential
+                  $Ansible.Failed = -not $Ansible.Result
+              no_log: true

@@ -83,7 +83,9 @@
           {%- for h, r in wf_w32time.items() -%}
             {%- set off = ('%+.3f s' | format(r.offset | float)) if r.offset is not none else 'offset unknown' -%}
             {%- set ns.lines = ns.lines + [h ~ ': ' ~ r.verdict ~ ', ' ~ off ~ ' from ' ~ (r.source | default('no source', true))
-                ~ ((' (was ' ~ ('%+.3f s' | format(r.offset_before | float)) ~ ')') if r.offset_before is defined and r.offset_before is not none else '')] -%}
+                ~ ((' (was ' ~ ('%+.3f s' | format(r.offset_before | float)) ~ ')') if r.offset_before is defined and r.offset_before is not none else '')
+                ~ ((', DNS ' ~ (([r.dns] if r.dns is string else r.dns) | join(' '))) if r.verdict == 'dc_not_found' and r.dns is defined else '')
+                ~ ((', ' ~ r.offset_warning) if r.offset_warning | default('', true) | length > 0 else '')] -%}
           {%- endfor -%}
           {{ ns.lines }}
       when: wf_w32time | default({}) | length > 0

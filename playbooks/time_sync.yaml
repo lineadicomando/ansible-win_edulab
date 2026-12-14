@@ -9,7 +9,8 @@
 #           the inventory, else time.windows.com) servers joined by commas
 #         win_workman_w32time_poll_interval (int, 3600) longest poll, seconds
 # Passes on: wf_hosts, wf_unreachable, wf_failed (see tasks/wf_step.yaml)
-#            wf_w32time, {host: {mode, source, offset, offset_before, last_sync, verdict}}
+#            wf_w32time, {host: {mode, source, offset, offset_before, last_sync, verdict, dc,
+#                    dns, offset_warning}}
 - name: Time sync
   hosts: "{{ wf_hosts | default(target_hosts | default('win_managed' if 'win_managed' in groups else 'lab_win')) }}"
   gather_facts: false
@@ -29,4 +30,4 @@
           - w32time-on
         wf_step_publish:
           wf_w32time: win_workman_w32time
-        wf_step_publish_keys: [mode, source, offset, offset_before, last_sync, verdict]
+        wf_step_publish_keys: [mode, source, offset, offset_before, last_sync, verdict, dc, dns, offset_warning]
