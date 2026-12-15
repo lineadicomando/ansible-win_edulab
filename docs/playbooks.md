@@ -275,7 +275,11 @@ in `group_vars/teachers` and `group_vars/students`).
 ### `autologon.yaml` — Windows autologon
 
 Configures Windows autologon on lab workstations and restarts them
-(`-e win_workman_autologon_restart=false` to skip the restart).
+(`-e win_workman_autologon_restart=false` to skip the restart). The account comes from
+`win_workman_autologon_user` and `win_workman_autologon_password` (vaulted) in the
+inventory: since win_workman v0.24.0 there is no default (it was the connection
+account), and an account that administers the PC is refused unless
+`win_workman_autologon_allow_admin` is true.
 
 ### `gcpw.yaml` — Google Credential Provider for Windows
 
