@@ -97,6 +97,25 @@ def secret_strings(value: Any) -> list[str]:
     return [str(value)] if str(value) else []
 
 
+def unsafe_extra_vars(value: Any) -> str:
+    """value as the text of an -e argument, every string tagged !unsafe.
+
+    Ansible renders extra vars as templates: a password holding '{#' would fail
+    the run, and '{{ lookup(...) }}' would run on the controller. A caller's
+    values are data, so each string is marked as never to be templated. The
+    text is YAML in flow style (JSON plus tags), read the same inline or from
+    the private file of a run with secrets.
+    """
+    if isinstance(value, dict):
+        items = (f"{json.dumps(str(k))}: {unsafe_extra_vars(v)}" for k, v in value.items())
+        return "{" + ", ".join(items) + "}"
+    if isinstance(value, (list, tuple)):
+        return "[" + ", ".join(unsafe_extra_vars(item) for item in value) + "]"
+    if isinstance(value, str):
+        return f"!unsafe {json.dumps(value)}"
+    return json.dumps(value)
+
+
 def _shield(cmd: list[str]) -> tuple[list[str], list[str]]:
     """Move the inline extra vars of cmd into private files.
 

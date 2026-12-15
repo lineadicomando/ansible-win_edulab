@@ -1,9 +1,8 @@
-import json
 from pathlib import Path
 
 from jsonschema import Draft202012Validator
 
-from runlog import NotifyFn, RunResult, RunStatus, await_run, read_log, run_logged_async, secret_strings, start_logged
+from runlog import NotifyFn, RunResult, RunStatus, await_run, read_log, run_logged_async, secret_strings, start_logged, unsafe_extra_vars
 
 PROJECT_ROOT = Path(__file__).parent.parent
 
@@ -84,7 +83,7 @@ def build_playbook_command(
         cmd += ["-f", str(forks)]
     cmd += [str(PROJECT_ROOT / "playbooks" / f"{playbook}.yaml")]
     if e:
-        cmd += ["-e", json.dumps(e)]
+        cmd += ["-e", unsafe_extra_vars(e)]
     return cmd
 
 

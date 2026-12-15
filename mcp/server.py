@@ -70,8 +70,8 @@ def _get_tools() -> list[Tool]:
                     "e": {
                         "type": "object",
                         "description": (
-                            "Additional playbook-specific extra vars. "
-                            "E.g. {\"target_hosts\": \"students\"}"
+                            "Additional playbook-specific extra vars, passed as data "
+                            "(never templated). E.g. {\"target_hosts\": \"students\"}"
                         ),
                         "default": {},
                     },

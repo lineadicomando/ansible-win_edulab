@@ -182,7 +182,7 @@ the collection playbook `lineadicomando.win_workman.win_workman`.
 | `t` | string[] | yes | — | Task list, e.g. `["chrome"]` or `["chkdsk", "sfc"]` |
 | `l` | string | no | `win_managed` | Ansible limit: hostname or group name |
 | `inventory` | string | no | `school` | Inventory name under `inventories/` |
-| `extra_vars` | object | no | — | Role variables passed as Ansible extra vars; `t` and `ansible_*` are refused |
+| `extra_vars` | object | no | — | Role variables passed as Ansible extra vars; `t`, `todo`, the task list variables and `ansible_*` are refused. Strings are passed `!unsafe`: data, never templated |
 | `sensitive_vars` | object | no | — | Role variables that are secrets: merged with `extra_vars`, kept off the command line and masked in the log (see [Secrets](#secrets)) |
 | `forks` | integer | no | — | Hosts worked on in parallel (`-f`); omitted, Ansible's configured value applies (5 by default) |
 | `preview` | boolean | no | `false` | Return the command without executing it |
@@ -229,7 +229,7 @@ the `win_workman` role (e.g. `veyon`, `wol`, `seb_classroom`, `autologon`).
 |-----------|------|----------|---------|-------------|
 | `playbook` | string | yes | — | Playbook name without `.yaml` extension |
 | `l` | string | no | `all` | Ansible limit |
-| `e` | object | no | `{}` | Extra vars passed as `-e '{...}'`, e.g. `{"target_hosts": "students"}` |
+| `e` | object | no | `{}` | Extra vars, e.g. `{"target_hosts": "students"}`; strings passed `!unsafe` (data, never templated) |
 | `sensitive_vars` | object | no | — | Extra vars that are secrets: merged with `e`, kept off the command line and masked in the log (see [Secrets](#secrets)) |
 | `inventory` | string | no | `school` | Inventory name |
 | `forks` | integer | no | — | Hosts worked on in parallel (`-f`); omitted, Ansible's configured value applies (5 by default) |
