@@ -3,7 +3,9 @@
 # PendingFileRenameOperations), waiting until they are back; or lets hosts just
 # switched on settle (restart-settle): waits until Windows has finished
 # completing at boot the updates it prepared, and the reboots it makes on its
-# own for them, then restarts while a reboot is pending.
+# own for them, then restarts while CBS, Windows Update or pending.xml has a
+# reboot pending (PendingFileRenameOperations alone is only reported: the last
+# restart of the workflow consumes it).
 #
 # Workflow: restart_when=settle right after wol, before the checks (a reboot of
 # Windows in the middle of chkdsk loses the host, sfc refuses to scan with a
