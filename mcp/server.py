@@ -15,7 +15,7 @@ from adhoc import (
     secret_values,
     summarise,
 )
-from ansible_runner import MAX_FORKS, build_playbook_command, validate_arguments, merge_sensitive_vars, validate_sensitive_vars, run_command, run_raw, run_status, start_run, validate_forks, wait_run
+from ansible_runner import MAX_FORKS, build_playbook_command, validate_arguments, validate_playbook, merge_sensitive_vars, validate_sensitive_vars, run_command, run_raw, run_status, start_run, validate_forks, wait_run
 from runlog import NotifyFn, done_path, format_status
 from inventory import list_inventories, load_inventory
 from preflight import preflight
@@ -343,6 +343,15 @@ def _progress_notifier(ctx: ServerRequestContext) -> NotifyFn | None:
     return notify
 
 
+def _error(text: str) -> CallToolResult:
+    """A refused or failed call, marked as an error for the client."""
+    return CallToolResult(content=[TextContent(type="text", text=f"Error: {text}")], isError=True)
+
+
+def _text(text: str) -> CallToolResult:
+    return CallToolResult(content=[TextContent(type="text", text=text)])
+
+
 def _missing_config(inventory: str) -> str | None:
     """The tool result to return when the inventory is not ready, if it isn't."""
     problems = preflight(inventory)
@@ -358,33 +367,30 @@ def _missing_config(inventory: str) -> str | None:
 
 
 async def _run_powershell(ctx: ServerRequestContext, arguments: dict) -> CallToolResult:
-    def fail(text: str) -> CallToolResult:
-        return CallToolResult(content=[TextContent(type="text", text=text)])
-
     script: str = arguments.get("script") or ""
     l: str = arguments.get("l") or ""
     if not script.strip():
-        return fail("Error: script is required")
+        return _error("script is required")
     if not l.strip():
-        return fail("Error: l is required: name the host or group to run on")
+        return _error("l is required: name the host or group to run on")
 
     inventory: str = arguments.get("inventory", "school")
     forks = arguments.get("forks")
     error = validate_forks(forks)
     if error:
-        return fail(f"Error: {error}")
+        return _error(error)
     missing = _missing_config(inventory)
     if missing:
-        return fail(missing)
+        return _error(missing)
 
     hosts = resolve_hosts(l, inventory)
     if not hosts:
-        return fail(
+        return _error(
             f"Pattern {l!r} matches no host in inventory {inventory!r}. "
             f"Call get_inventory to see the host and group names."
         )
     if len(hosts) > CONFIRM_ABOVE and not arguments.get("confirm", False):
-        return fail(
+        return _error(
             f"Pattern {l!r} selects {len(hosts)} hosts: "
             f"{', '.join(hosts)}.\n"
             f"Repeat the call with confirm=true if that is the intent."
@@ -409,7 +415,7 @@ async def _run_powershell(ctx: ServerRequestContext, arguments: dict) -> CallToo
 
     if arguments.get("background", False):
         path = start_run(cmd, label, env=ADHOC_ENV, redact=redact)
-        return fail(
+        return _text(
             f"Started run {path.name} on {len(hosts)} "
             f"host{'s' if len(hosts) != 1 else ''}\n"
             f"[log] {path}\n\n"
@@ -425,7 +431,7 @@ async def _run_powershell(ctx: ServerRequestContext, arguments: dict) -> CallToo
         text += f"\n[timed out after {timeout}s]"
     elif result.returncode != 0 and not text:
         text += f"\n[exit code {result.returncode}]"
-    return fail(f"{text}\n\n[log] {result.log_path}")
+    return _text(f"{text}\n\n[log] {result.log_path}")
 
 
 async def handle_list_tools(ctx: ServerRequestContext, params: PaginatedRequestParams) -> ListToolsResult:
@@ -438,28 +444,31 @@ async def handle_call_tool(ctx: ServerRequestContext, params: CallToolRequestPar
 
     error = validate_arguments(_get_tools(), name, arguments)
     if error:
-        return CallToolResult(content=[TextContent(type="text", text=f"Error: {error}")], isError=True)
+        return _error(f"{error}")
 
     if name == "get_inventory":
         inventory = arguments.get("inventory", "school")
         try:
             data = load_inventory(inventory)
         except FileNotFoundError as e:
-            return CallToolResult(content=[TextContent(type="text", text=f"Error: {e}")])
+            return _error(f"{e}")
         return CallToolResult(content=[TextContent(type="text", text=json.dumps(data, indent=2))])
 
     if name == "run_playbook":
         playbook: str = arguments.get("playbook")
         if not playbook:
-            return CallToolResult(content=[TextContent(type="text", text="Error: playbook is required")])
+            return _error("playbook is required")
         l: str = arguments.get("l", "all")
         e: dict = arguments.get("e") or {}
         inventory: str = arguments.get("inventory", "school")
         forks = arguments.get("forks")
         sensitive_vars = arguments.get("sensitive_vars")
-        error = validate_forks(forks) or validate_sensitive_vars(sensitive_vars)
+        error = validate_playbook(playbook) or validate_forks(forks) or validate_sensitive_vars(sensitive_vars)
         if error:
-            return CallToolResult(content=[TextContent(type="text", text=f"Error: {error}")])
+            return _error(error)
+        missing = _missing_config(inventory)
+        if missing:
+            return _error(missing)
 
         e, redact = merge_sensitive_vars(e, sensitive_vars)
         cmd = build_playbook_command(playbook, l, e or None, inventory, forks)
@@ -493,7 +502,7 @@ async def handle_call_tool(ctx: ServerRequestContext, params: CallToolRequestPar
                 int(arguments.get("max_lines", 200)),
             )
         except FileNotFoundError as e:
-            return CallToolResult(content=[TextContent(type="text", text=f"Error: {e}")])
+            return _error(f"{e}")
         return CallToolResult(content=[TextContent(type="text", text=format_status(status))])
 
     if name == "wait_run":
@@ -506,13 +515,13 @@ async def handle_call_tool(ctx: ServerRequestContext, params: CallToolRequestPar
                 _progress_notifier(ctx),
             )
         except FileNotFoundError as e:
-            return CallToolResult(content=[TextContent(type="text", text=f"Error: {e}")])
+            return _error(f"{e}")
         # Still running means the wait expired, not that anything is wrong:
         # point back at wait_run so the caller can simply wait again.
         tool = "wait_run" if status.running else "run_status"
         return CallToolResult(content=[TextContent(type="text", text=format_status(status, tool))])
 
-    return CallToolResult(content=[TextContent(type="text", text=f"Unknown tool: {name}")])
+    return _error(f"Unknown tool: {name}")
 
 
 app.add_request_handler("tools/list", PaginatedRequestParams, handle_list_tools)

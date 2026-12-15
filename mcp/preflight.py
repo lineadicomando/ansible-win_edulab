@@ -13,7 +13,7 @@ from pathlib import Path
 
 import yaml
 
-from inventory import list_inventories
+from inventory import validate_inventory
 
 PROJECT_ROOT = Path(__file__).parent.parent
 
@@ -22,17 +22,12 @@ _VAULT_HEADER = "$ANSIBLE_VAULT"
 
 def preflight(inventory: str = "school") -> list[str]:
     """Return what is missing for this inventory; an empty list means ready."""
+    error = validate_inventory(inventory)
+    if error:
+        return [error]
     root = PROJECT_ROOT / "inventories" / inventory
-    if not root.is_dir():
-        available = ", ".join(list_inventories())
-        return [f"Inventory {inventory!r} not found. Available: {available}"]
 
     problems: list[str] = []
-
-    hosts_file = root / "hosts.yaml"
-    if not hosts_file.exists():
-        problems.append(f"{_rel(hosts_file)} is missing: this inventory has no host list.")
-
     problems += _vault_problems(root)
     problems += _ssh_key_problems(root)
     return problems

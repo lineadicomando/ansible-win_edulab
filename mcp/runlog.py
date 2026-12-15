@@ -164,10 +164,57 @@ def done_path(log_path: Path) -> Path:
     return log_path.with_name(log_path.name + ".done")
 
 
+def pid_path(log_path: Path) -> Path:
+    """Where the process writing a run's log records who it is.
+
+    A run whose runner dies (killed, out of memory, the machine rebooted)
+    never writes its end marker, and would read as running forever. While the
+    run goes, this file names the runner: pid and start time, so a pid reused
+    by another process does not count as the runner still alive.
+    """
+    return log_path.with_name(log_path.name + ".pid")
+
+
+def _start_time(pid: int) -> str:
+    """The start time of a process, in clock ticks since boot; "" if unknown."""
+    try:
+        stat = Path(f"/proc/{pid}/stat").read_text()
+    except OSError:
+        return ""
+    # The command name, field 2, may hold spaces: count from its closing ')'.
+    return stat.rsplit(")", 1)[-1].split()[19]
+
+
+def _write_pid(log_path: Path, pid: int) -> None:
+    try:
+        with open(pid_path(log_path), "w", encoding="utf-8", opener=_private) as handle:
+            handle.write(f"{pid} {_start_time(pid)}\n")
+    except OSError:
+        logger.debug("could not record the runner of %s", log_path.name, exc_info=True)
+
+
+def _runner_alive(log_path: Path) -> bool:
+    """False only when the runner recorded for this log is known to be gone."""
+    try:
+        pid_text, _, started = pid_path(log_path).read_text().strip().partition(" ")
+        pid = int(pid_text)
+    except (OSError, ValueError):
+        # No record: a run from before records were kept, or one whose runner
+        # has not started writing yet. Nothing says it is gone.
+        return True
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return not started or _start_time(pid) in ("", started)
+
+
 def _prune(directory: Path) -> None:
     for stale in sorted(directory.glob("20*.log"), reverse=True)[KEEP_LOGS:]:
         # The sentinel goes with the log it belongs to, or it outlives it.
-        for path in (stale, done_path(stale)):
+        for path in (stale, done_path(stale), pid_path(stale)):
             try:
                 path.unlink(missing_ok=True)
             except OSError:
@@ -247,6 +294,9 @@ def new_log_path(root: Path, label: str) -> Path:
         path = directory / f"{stamp}-{_slug(label)}.{attempt}.log"
     # Claim the name now: a background run hands it out before writing to it.
     path.touch(mode=0o600)
+    # latest.log points at the run from the moment it exists: a run_status
+    # right after a background start must not read the previous run.
+    _point_latest_at(path)
     return path
 
 
@@ -302,6 +352,7 @@ def run_logged(
         log.write("\n")
         log.flush()
         _point_latest_at(path)
+        _write_pid(path, os.getpid())
 
         proc: subprocess.Popen[str] | None = None
         returncode = -1
@@ -364,6 +415,7 @@ def run_logged(
             log.write(f"\n--- exit code {returncode}{note} ---\n")
             log.flush()
             _write_done(path, returncode, note)
+            pid_path(path).unlink(missing_ok=True)
 
     return RunResult("".join(chunks), returncode, path, timed_out)
 
@@ -498,6 +550,9 @@ def start_logged(
         text=True,
         start_new_session=True,
     )
+    # Recorded here too, before the supervisor gets to it: one that dies on
+    # its way up must not leave a run that reads as starting forever.
+    _write_pid(path, supervisor.pid)
     try:
         supervisor.stdin.write(json.dumps(spec))
         supervisor.stdin.close()
@@ -534,6 +589,19 @@ def read_log(root: Path, run: str = "latest", since_line: int = 0, max_lines: in
             exit_code = int(done.group("code"))
             note = done.group("note").strip()
             break
+
+    if running and not _runner_alive(path):
+        # Read again: the runner may have written its marker and exited
+        # between the first read and the check.
+        all_lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+        running, exit_code = False, -1
+        note = "(runner gone: the run was killed or the machine restarted before it ended)"
+        for line in reversed(all_lines[-3:]):
+            done = _DONE_RE.match(line)
+            if done:
+                exit_code = int(done.group("code"))
+                note = done.group("note").strip()
+                break
 
     start = max(0, since_line)
     lines = all_lines[start : start + max_lines]

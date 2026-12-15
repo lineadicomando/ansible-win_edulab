@@ -227,11 +227,11 @@ the `win_workman` role (e.g. `veyon`, `wol`, `seb_classroom`, `autologon`).
 
 | Parameter | Type | Required | Default | Description |
 |-----------|------|----------|---------|-------------|
-| `playbook` | string | yes | — | Playbook name without `.yaml` extension |
+| `playbook` | string | yes | — | Name of a file in `playbooks/` without `.yaml`; a path or an unknown name is refused with the list of playbooks |
 | `l` | string | no | `all` | Ansible limit |
 | `e` | object | no | `{}` | Extra vars, e.g. `{"target_hosts": "students"}`; strings passed `!unsafe` (data, never templated) |
 | `sensitive_vars` | object | no | — | Extra vars that are secrets: merged with `e`, kept off the command line and masked in the log (see [Secrets](#secrets)) |
-| `inventory` | string | no | `school` | Inventory name |
+| `inventory` | string | no | `school` | Inventory name; checked like `run_powershell`'s (below) before running |
 | `forks` | integer | no | — | Hosts worked on in parallel (`-f`); omitted, Ansible's configured value applies (5 by default) |
 | `background` | boolean | no | `false` | Return a run id instead of waiting; follow with `wait_run` or `run_status` |
 
@@ -284,10 +284,14 @@ Two constraints worth knowing before writing a script:
 Results from hosts that answered identically are folded into a single entry, so a lab
 of 25 PCs reads as a few lines instead of 25 JSON blobs.
 
-Before running, the tool checks the inventory exists, that its vault is initialised and
+Before running, the tool checks the inventory exists (a directory of `inventories/`
+with a `hosts.yaml`, named without a path), that its vault is initialised and
 its vault password file present, and that the SSH keys its `group_vars` reference are
 readable — and refuses with that list rather than letting it surface as a connection
 error per host.
+
+Every refusal and every error of the tools comes back marked `isError`, with a text that
+starts `Error:`; a run that went ahead and failed on a host is a result, not an error.
 
 ---
 
@@ -351,8 +355,15 @@ logs/
 ├── 20260910-095603-veyon-lab_school.log
 ├── 20260910-095603-veyon-lab_school.log.done
 ├── 20260910-100112-win_wm-chrome-teacher.log
+├── 20260910-100112-win_wm-chrome-teacher.log.pid
 └── latest.log -> 20260910-100112-win_wm-chrome-teacher.log
 ```
+
+`latest.log` points at a run as soon as it is started, background runs included. While
+a run goes, `<log>.pid` names the process writing it (pid and start time); it is
+removed with the end marker. A log without its end marker whose runner is gone (killed,
+out of memory, the machine restarted) reads as ended, exit code -1, `runner gone`,
+instead of running forever; `wait_run` returns on it.
 
 Leave a terminal open on the symlink and you see whatever starts next, from any of the
 MCP servers that run Ansible:

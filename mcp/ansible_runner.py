@@ -1,3 +1,4 @@
+import re
 from pathlib import Path
 
 from jsonschema import Draft202012Validator
@@ -66,6 +67,24 @@ def merge_sensitive_vars(e: dict | None, sensitive_vars: dict | None) -> tuple[d
     if not sensitive_vars:
         return e, []
     return {**(e or {}), **sensitive_vars}, secret_strings(sensitive_vars)
+
+
+_PLAYBOOK_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
+
+
+def validate_playbook(playbook) -> str | None:
+    """Return an error message if playbook does not name a playbook of playbooks/, else None.
+
+    The name is the file name without .yaml, nothing else: a path would reach
+    local/ or anything else on the controller, which run_playbook must not run.
+    """
+    directory = PROJECT_ROOT / "playbooks"
+    available = ", ".join(sorted(p.stem for p in directory.glob("*.yaml")))
+    if not isinstance(playbook, str) or not _PLAYBOOK_NAME.match(playbook) or ".." in playbook:
+        return f"invalid playbook name {playbook!r}: give the name of a file in playbooks/ without .yaml. Available: {available}"
+    if not (directory / f"{playbook}.yaml").is_file():
+        return f"Playbook {playbook!r} not found in playbooks/. Available: {available}"
+    return None
 
 
 def build_playbook_command(

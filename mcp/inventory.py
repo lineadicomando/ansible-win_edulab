@@ -1,20 +1,40 @@
+import re
 from pathlib import Path
 import yaml
 
 PROJECT_ROOT = Path(__file__).parent.parent
 
+_INVENTORY_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
+
+
+def validate_inventory(inventory) -> str | None:
+    """Return an error message if inventory is not a usable inventory name, else None.
+
+    An inventory is a directory directly under inventories/ holding hosts.yaml,
+    named by its directory name alone: a name with a separator or '..' would
+    reach files outside it, and a missing one used to run anyway, ending with
+    "no hosts matched" and exit code 0, which reads as success.
+    """
+    available = ", ".join(list_inventories()) or "none"
+    if not isinstance(inventory, str) or not _INVENTORY_NAME.match(inventory) or ".." in inventory:
+        return f"invalid inventory name {inventory!r}. Available: {available}"
+    if not (PROJECT_ROOT / "inventories" / inventory / "hosts.yaml").is_file():
+        return f"Inventory {inventory!r} not found. Available: {available}"
+    return None
+
 
 def load_inventory(inventory: str = "school") -> dict:
+    error = validate_inventory(inventory)
+    if error:
+        raise FileNotFoundError(error)
     path = PROJECT_ROOT / "inventories" / inventory / "hosts.yaml"
-    if not path.exists():
-        raise FileNotFoundError(f"Inventory not found: {path}")
     with open(path) as f:
         raw = yaml.safe_load(f)
     return _parse(raw)
 
 
 def list_inventories() -> list[str]:
-    return sorted(p.name for p in (PROJECT_ROOT / "inventories").iterdir() if p.is_dir())
+    return sorted(p.name for p in (PROJECT_ROOT / "inventories").iterdir() if (p / "hosts.yaml").is_file())
 
 
 def _parse(raw: dict) -> dict:
