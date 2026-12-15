@@ -10,8 +10,10 @@
 #   1. policy: Students present, student-bob absent (user rule beats group)
 #   2. first logon of student-alice, who never logged on: installs at logon
 #   3. usr-info: alice installed, bob excluded and never installed
-#   4. usr-off + usr-apply for alice while logged on: uninstalls now
-#   5. usr-purge and autologon off: nothing left on disk
+#   4. usr-apply for the group reaches alice, logged on
+#   5. usr-off on a policy from before a version bump keeps its version, and
+#      usr-apply for alice uninstalls now, with the arguments as one string
+#   6. usr-purge and autologon off: nothing left on disk
 # Every step asserts its outcome, so a green run is a passing test.
 
 - name: Build domain environment
@@ -106,6 +108,36 @@
           {{ win_workman_usr_info.result.policy.targets
              | selectattr('name', 'equalto', usr_test_excluded) | map(attribute='sid') | list }}
 
+    - name: Apply the policy now for the group
+      ansible.builtin.include_role:
+        name: lineadicomando.win_workman.dispatcher
+      vars:
+        win_workman_tasks:
+          - "zed-usr-apply-{{ usr_test_group }}"
+
+    - name: Assert the group reaches its logged-on member
+      ansible.builtin.assert:
+        that:
+          - win_workman_usr_apply_result.result.started | bool
+          - _outcome | length == 1
+          - _outcome[0].finished | bool
+          - _outcome[0].outcome.State == 'present'
+          - _outcome[0].outcome.Changed == 'False'
+      vars:
+        _outcome: "{{ win_workman_usr_apply_result.result.users | selectattr('targeted') | list }}"
+
+    # As on a host staged before the role moved to a newer version: usr-off stages
+    # nothing, so it must keep the version and payload of the policy on the host.
+    # The uninstall arguments as one string: a command line, passed as it is.
+    - name: Make the policy one from before a version bump
+      ansible.windows.win_powershell:
+        script: |
+          $file = 'C:\ProgramData\win_workman\usr\policies\zed.json'
+          $policy = Get-Content -LiteralPath $file -Raw -Encoding UTF8 | ConvertFrom-Json
+          $policy.version = '0.0.1'
+          $policy.uninstall_args = '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART'
+          [IO.File]::WriteAllText($file, (ConvertTo-Json -InputObject $policy -Depth 5), (New-Object Text.UTF8Encoding($false)))
+
     - name: Remove it now for the logged-on user
       ansible.builtin.include_role:
         name: lineadicomando.win_workman.dispatcher
@@ -121,8 +153,11 @@
           - _outcome[0].finished | bool
           - _outcome[0].outcome.State == 'absent'
           - _outcome[0].outcome.Changed == 'True'
+          - _policy.version == '0.0.1'
+          - _policy.uninstall_args == '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART'
       vars:
         _outcome: "{{ win_workman_usr_apply_result.result.users | selectattr('targeted') | list }}"
+        _policy: "{{ win_workman_usr_policy_result.result.policy }}"
 
     - name: Purge the policy and disable autologon
       ansible.builtin.include_role:
