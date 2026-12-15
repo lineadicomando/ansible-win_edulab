@@ -9,9 +9,12 @@
 # - a Microsoft .iso, in win_workman_win_iso_root (by default the win_iso folder),
 #   mounted on the host for the repair; its edition is the host's own unless
 #   win_workman_wim_repair_edition names one (index, name or edition ID).
-# Limit the run to the PCs that maint_wim_scan found repairable. When the repair fails
-# the copy stays in C:\win_workman_repair; a new run finds it there and removes it at
-# the end.
+# Limit the run to the PCs that maint_wim_scan found repairable. The copy goes to
+# wim_repair under the remote temporary directory (C:\Windows\Temp\ansible), which
+# only SYSTEM and Administrators can write: a user able to swap the image would choose
+# what DISM installs. When the repair fails the copy stays there; a new run finds it
+# and removes it at the end. Earlier versions copied to C:\win_workman_repair, which
+# users could write: delete it if a failed run left it behind.
 #
 # Survey: win_workman_wim_repair_source (text, empty = Windows Update), e.g.
 #         wim:C:\Windows\Temp\install.wim:1; win_workman_wim_repair_limit_access
@@ -51,11 +54,12 @@
              else (win_workman_uup_wim_root | default(_storage ~ '/uup_wim')) }}
         win_workman_file_copy_items:
           - src: "{{ _image }}"
-            dest: C:\win_workman_repair
+            dest: "{{ _dir }}"
       vars:
         _iso: "{{ _image is match('.*[.]iso$') }}"
         _storage: "{{ win_workman_storage_path | default(lookup('env', 'HOME') ~ '/win_workman_storage') }}"
-        _dir: "C:\\win_workman_repair\\"
+        _remote_tmp: C:\Windows\Temp\ansible
+        _dir: "{{ win_workman_remote_tmp | default(_remote_tmp) }}\\wim_repair\\"
       when: _image | length > 0
 
     # An extra var, even an empty one from a survey, wins over the fact above
