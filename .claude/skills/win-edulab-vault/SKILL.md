@@ -31,7 +31,7 @@ $ANSIBLE_VAULT;1.1;AES256
 When decrypted, the file contains:
 ```yaml
 ---
-ansible_vault_password: "<winrm-and-ssh-password>"
+ansible_vault_password: "<ssh-password>"
 ansible_vault_become_password: "<privilege-escalation-password>"
 ```
 

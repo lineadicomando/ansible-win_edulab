@@ -184,5 +184,5 @@ restart → agent log `end exit=0` → `usr-info` → `usr-off` + `usr-apply` �
   `redpanda_cpp` role carries that pattern.
 - **`download` re-downloads every run** — the checksum is wrong (without one it only
   fetches a newer remote file).
-- **`copy` fails** — `win_workman_remote_tmp` dir does not exist or WinRM/SSH not accessible;
+- **`copy` fails** — `win_workman_remote_tmp` dir does not exist or SSH not accessible;
   run `openssh-harden` task first and confirm connectivity with `ssh maint@<ip>`.
