@@ -37,8 +37,9 @@ Anything longer than a few seconds starts with `background=true`; then wait from
 backgrounded Bash on the sentinel, `until [ -f logs/<run>.log.done ]; do sleep 10; done`,
 and report when re-invoked. Never `wait_run` straight after the start (it blocks the
 chat), never `pgrep -f` (it matches the watcher). `wait_run` inline only when the next
-step needs the result; `run_status` reads without waiting. Details: skill
-`win-edulab-mcp`, **Long runs**.
+step needs the result; `run_status` reads without waiting. A shell run (`tests/`,
+`local/`) writes the same way: `> logs/<stamp>-<name>.log 2>&1; touch <log>.done`.
+Details: skill `win-edulab-mcp`, **Long runs**.
 
 ## 4. Missing configuration: stop and say what is missing
 
@@ -53,7 +54,9 @@ before any workaround.
 English, imperative subject (`Add the display_scale role for display scaling`), body
 with the reasoning. Grep diff and message for site data (§1) before committing. Push
 only to `origin`. A collection release goes through its `tools/release.sh` (atomic push
-of branch and tag, then the pin here): skill `win-workman-pkg-update`.
+of branch and tag, then the pin here; this tree must be clean first): skill
+`win-workman-pkg-update`. A change to `mcp/runlog.py` is copied to the collection's in
+the same session (byte-identical).
 
 ## 6. local/ for one-off files
 
@@ -74,7 +77,8 @@ inventory does not name.
 
 ## Where things are
 
-`docs/architecture.md` (layout), `docs/installation.md`, `docs/mcp.md` (servers, tools,
+`docs/architecture.md` (layout, design decisions), `docs/installation.md`, `docs/mcp.md` (servers, tools,
 logs), `docs/playbooks.md` (catalogue, cockpit-fleet workflows), `docs/test-vms.md`,
 `tests/README.md` (test playbooks), `docs/claude_code.md` (skills). Open work:
-`TODO.local.md` here, `TODO.md` in the collection.
+`TODO.local.md` here, `TODO.md` in the collection (its review backlog:
+`docs/todo/review-2026-12.md`).

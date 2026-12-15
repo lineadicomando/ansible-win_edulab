@@ -40,6 +40,13 @@ not on `win_workman_action`, after a dependency was included (**win-workman-new-
   + `WaitForExit(ms)` waits for the process alone (`start_process` with
   `win_workman_exec_wait_tree: false`). NSIS uninstallers depend on the tree wait.
 - `win_regedit` with `data: []` does not empty a multistring: use `Set-ItemProperty`.
+- `& native.exe 2>&1` under `$ErrorActionPreference = 'Stop'`: one stderr line becomes a
+  terminating error. Run it under `'Continue'` and judge `$LASTEXITCODE`.
+- `Start-Process -NoNewWindow -PassThru`: `ExitCode` is `$null` unless `$p.Handle` was
+  read first.
+- An offline `NTUSER.DAT`: paste `files/hive.ps1` and use `Mount-`/`Dismount-WinWorkmanHive`
+  (a hive left loaded gives its user a temporary profile).
+- `Stop-Process` returns before the process is gone: the `kill` include waits for it.
 
 ## Uninstall: what decides what
 

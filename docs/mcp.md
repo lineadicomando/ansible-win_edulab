@@ -25,7 +25,7 @@ mcp/server.py          ← MCP server: get_inventory, run_playbook, run_powershe
     ├── adhoc.py            ← builds ad-hoc win_powershell runs, renders their results
     ├── preflight.py        ← checks inventory, vault and SSH keys before a run
     ├── runlog.py           ← streams each run to a log file under logs/
-    └── inventory.py        ← parses hosts.yaml files, lists available roles
+    └── inventory.py        ← parses hosts.yaml, lists and checks inventory names
          │
          ▼
 ansible-playbook ...   ← runs against the real managed hosts
@@ -503,7 +503,7 @@ mcp/
 ├── ansible_runner.py   # Builds ansible-playbook command lists, runs subprocesses
 ├── adhoc.py            # Ad-hoc win_powershell command lines, host counting, result rendering
 ├── preflight.py        # Inventory, vault and SSH key checks run before a command
-├── inventory.py        # Parses hosts.yaml, lists inventories and installed roles
+├── inventory.py        # Parses hosts.yaml, lists and checks inventory names
 ├── runlog.py           # Per-run log files under logs/, written while the playbook runs
 ├── pyproject.toml      # Package metadata and dependencies (mcp>=2.1.1, pyyaml>=6.0)
 └── requirements.txt    # The same dependencies, for pip install -r

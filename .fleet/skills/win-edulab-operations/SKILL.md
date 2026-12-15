@@ -44,7 +44,7 @@ playbook below, then to the template that runs it on the inventory wanted
 | `software.yaml` | installs or removes software: the list asked, or the lab's own `win_edulab_software` | `software` |
 | `win_wm.yaml` | any task strings of win_workman (skill win-workman of the collection) | `todo` |
 | `veyon.yaml` | Veyon: teachers as masters, students as agents | |
-| `domain_join.yaml`, `gcpw.yaml`, `autologon.yaml`, `seb_classroom.yaml` | domain join, Google login, autologon, Safe Exam Browser | |
+| `domain_join.yaml`, `gcpw.yaml`, `autologon.yaml`, `seb_classroom.yaml` | domain join, Google login, autologon, Safe Exam Browser | `autologon.yaml` needs `win_workman_autologon_user` and its vaulted password in the inventory; an administrator account is refused |
 
 `win_wm.yaml` reaches every action of the collection: prefer the playbook of
 one step when there is one (`software.yaml` to install, `wu_run.yaml` to

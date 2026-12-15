@@ -36,7 +36,11 @@ outside the turn:
 The sentinel holds the exit code and is written after the log is flushed. Never wait on
 `pgrep -f` (it matches the watcher), never `wait_run` straight after the start (it blocks
 the chat): only when the next action needs the result. The run is supervised by a
-detached process: it survives a server restart or the end of the session.
+detached process: it survives a server restart or the end of the session. While it runs,
+`<log>.pid` names that process; a run whose process died reads as ended (exit -1,
+`runner gone`). A playbook outside `playbooks/` (`tests/`, `local/`): `ansible-playbook
+… > logs/<stamp>-<name>.log 2>&1; touch logs/<stamp>-<name>.log.done`, same watcher.
+Refused calls (unknown inventory or playbook, a path with `..`) come back `isError`.
 
 How long: a restart takes 4-5 minutes on a Windows VM (the role waits for servicing to be
 idle), `sfc` 2-4, a chain of `lock` actions 5-10, `tests/lock.yaml` about 40. A foreground

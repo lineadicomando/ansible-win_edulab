@@ -262,6 +262,26 @@ Rebuild the VM rather than patching its baseline whenever the baseline itself
 changes — a new Windows build, a different maintenance account — and in any case
 when the evaluation period expires.
 
+### Known behaviour
+
+- **A VM that stays off after a wake**: `ip link show virbr0`; `sudo firewall-cmd
+  --get-zone-of-interface=virbr0` must be `libvirt` (fix: `--zone=libvirt
+  --add-interface=virbr0 --permanent`); `journalctl -u virsh_wakeonlan.service`.
+  `tcpdump` on virbr0 does not show the packet even when it arrives.
+- **Shutdown**: the first ACPI `virsh shutdown` of a Windows VM is often ignored, the
+  second works. Avoid `virsh destroy`.
+- **After a revert** the guest clock may be an hour behind (compare durations, not host
+  times) and TiWorker runs for a long time: `wait_installer` ignores it (MSI mutex
+  only, 120 s at most); `restart` waits for idle servicing on purpose.
+- **Reading a baseline without reverting**: `sudo qemu-nbd --read-only
+  --connect=/dev/nbd0 <disk>.qcow2`, mount read-only, read, disconnect.
+- **Snapshots**: on a shut-off qcow2 domain `virsh snapshot-create-as` makes internal
+  snapshots; external ones are removed with `snapshot-delete --metadata`. `virsh
+  undefine --remove-all-storage` also deletes an attached ISO in a pool: use
+  `--storage sda`.
+- **A blank or locked screen**: `tools/vm/vmgui.py <vm> move X Y` wakes it; on the
+  lock screen any key shows the password field.
+
 ---
 
 ## Manual fallback

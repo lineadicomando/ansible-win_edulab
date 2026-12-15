@@ -22,6 +22,25 @@ tests/ only (tests/requirements.yaml) ↓
                                            (cockpit-samba-dc)
 ```
 
+## Design decisions
+
+Settled on evidence; reopen them only with new evidence.
+
+- **SSH only.** win_workman refuses `ansible_connection` other than `ssh` (v0.25.0):
+  WinRM and PSRP were never tested, and the readiness checks wait for `sshd`.
+- **DISM and sfc diagnose, they do not gate.** `wim-scan`, `wim-check` and `sfc` run
+  with a reboot pending, and an Ansible async timeout does not kill them. Only
+  `wim-repair` waits for idle servicing and is time-bounded; `restart` waits for
+  automatic repair, DISM and sfc.
+- **No pause option in `wu-run`.** `win_workman_wu_unpause` lifts a pause; pausing
+  again is a separate step of the workflow.
+- **cockpit-fleet steps stay `linear`.** `playbooks/wf_step.yaml` aggregates its
+  report with `run_once`; a tolerant step clears the hosts lost midway.
+- **One `runlog.py` for both MCP servers.** `mcp/runlog.py` here and in the collection
+  are byte-identical: change one, copy it to the other in the same session.
+- **Public repositories.** No site, lab, host, domain, network or account name in
+  tracked files or commit messages (`CLAUDE.md` §1).
+
 ## Project Structure
 
 The organization of files and folders within the project is as follows:
