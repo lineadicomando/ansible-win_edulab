@@ -16,7 +16,9 @@
 # win_iso_host gives the credentials written into the ISO (ansible_user and
 # ansible_password of that host, so -i inventories/<lab>/hosts.yaml makes an ISO
 # for that lab) and, with ssh=dism, runs DISM. Without it the play runs on
-# localhost with the credentials of the group all. Through MCP:
+# localhost with the credentials of the group all. The DISM host must be a PC
+# nobody uses during the run (lock-on before, lock-off after): a user logged on
+# could add files to the mounted image. Through MCP:
 # run_tasks(l=<host>, t="win_iso-build" or "win_iso-build-dism", extra_vars={...}).
 #
 # The play sets nothing about where the files go: the usual precedence of Ansible

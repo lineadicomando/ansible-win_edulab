@@ -351,7 +351,10 @@ OpenSSH Server comes either from the Win32-OpenSSH MSI installed during Setup
 (`msi`, the default: only the controller is involved, but Windows Update does
 not update it) or as the Windows capability integrated by DISM on a Windows host
 (`dism`: needs the Languages and Optional Features ISO in the same folder and
-about 40 GB free on the host; Windows Update keeps it updated).
+about 40 GB free on the host; Windows Update keeps it updated). The DISM host must
+be a PC nobody uses during the run: a user logged on could add files to the mounted
+image (collection `docs/roles/management/win_iso.md`). Put it in maintenance mode
+first (`lock-on`) and release it after (`lock-off`), as for any maintenance.
 
 ```bash
 # MSI, credentials of the group all of the school inventory
