@@ -8,6 +8,7 @@
 # Survey: wu_categories (choice; default upgrades): upgrades (feature update),
 #           updates (preview cumulative), drivers, or several joined by +
 #         win_workman_wu_optional_timeout (int, 7200) seconds per install round
+#         win_workman_wu_stall_timeout (int, 900) as wu_run.yaml
 # Passes on: wf_hosts, wf_unreachable, wf_failed (see tasks/wf_step.yaml)
 #            wf_wu_report, as wu_run.yaml
 - name: Windows Update, optional updates

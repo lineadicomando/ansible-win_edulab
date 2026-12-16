@@ -80,5 +80,7 @@ never touch libvirt domains the inventory does not name.
 `docs/architecture.md` (layout, design decisions), `docs/installation.md`, `docs/mcp.md`
 (servers, tools, logs), `docs/playbooks.md` (catalogue, cockpit-fleet workflows),
 `docs/test-vms.md`, `tests/README.md` (test playbooks), `docs/claude_code.md` (skills).
-Open work: `TODO.local.md` here, `TODO.md` in the collection (details in its
-`docs/todo/`); what a release changes for users: the collection's `CHANGELOG.md`.
+Open work: `TODO.local.md` here (long entries in `local/todo/`), `TODO.md` in the
+collection (details in its `docs/todo/`); what a release changes for users: the
+collection's `CHANGELOG.md`. Field observations (Windows Update, Veyon, …): the
+collection's role pages and `docs/roles/*/notes/`.

@@ -3,8 +3,10 @@
 # win_workman_wu_max_rounds install rounds), then reports the build before and
 # after and the outcome of each update. A host where an update fails to install
 # fails, unless Windows was installing the same updates itself or a download
-# timed out: then the round is tried again (win_workman_wu_retries), after
-# waiting for Windows and restarting, or after a pause.
+# timed out or stalled: then the round is tried again (win_workman_wu_retries),
+# after waiting for Windows and restarting, or after a pause. A download that
+# moves no byte for win_workman_wu_stall_timeout seconds is stopped (the agent
+# itself waits for ever on a dropped connection).
 #
 # On Wi-Fi run few hosts at a time (forks 5-8): every host downloads the same
 # cumulative at once, and 4 laptops of 27 timed out at forks 35.
@@ -20,6 +22,7 @@
 #         win_workman_wu_max_rounds (int, 5), win_workman_wu_reboot_timeout (int, 1800)
 #         win_workman_restart (bool, true) restart when an update asks for it
 #         win_workman_wu_retries (int, 3), win_workman_wu_busy_timeout (int, 1800)
+#         win_workman_wu_stall_timeout (int, 900; 0 = no watch)
 # Passes on: wf_hosts, wf_unreachable, wf_failed (see tasks/wf_step.yaml)
 #            wf_wu_report, {host: {build_before, build_after, found, installed,
 #            failed, reboot_required, updates, ...}}, also for the hosts that failed

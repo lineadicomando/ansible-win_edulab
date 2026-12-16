@@ -35,7 +35,7 @@ playbook below, then to the template that runs it on the inventory wanted
 | `win_iso_build.yaml` | an unattended installation ISO from a Microsoft ISO (on the control node, or DISM on a Windows PC nobody uses) | source ISO, host, SSH |
 | **Windows Update** | | |
 | `wu_scan.yaml` | lists the updates offered, changes nothing | |
-| `wu_run.yaml` | installs updates of a profile: security, full, upgrades; fails a PC where an update reported as installed was not applied | `wu_profile` |
+| `wu_run.yaml` | installs updates of a profile: security, full, upgrades; a download that stops moving is stopped and tried again; fails a PC where an update reported as installed was not applied | `wu_profile`, `win_workman_wu_stall_timeout` |
 | `wu_optional.yaml` | the optional ones: feature update, preview cumulative, drivers | `wu_categories` |
 | `wu_pause.yaml`, `wu_resume.yaml` | pause or resume Windows Update | `wu_pause_for` |
 | `wu_sync_ui.yaml` | brings the Settings page in line with what is installed (session of the logged-on user) | |

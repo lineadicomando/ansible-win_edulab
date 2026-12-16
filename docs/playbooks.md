@@ -100,8 +100,8 @@ in `wf_failed` with what Windows was doing.
 | `maintenance.yaml` | `wol`, `restart-settle`, `lock`, `chkdsk`, `wim-scan`, `sfc`, `optimize` in one run, then always `lock-off`, `restart` (no `wim-repair`) | |
 | **Windows Update** | | |
 | `wu_scan.yaml` | `wu-scan` | |
-| `wu_run.yaml` | `wu-run-<profile>`, trying a round again when Windows was installing the same updates or a download timed out | `wu_profile` (security, full, upgrades, cat-…), `win_workman_wu_unpause`, `win_workman_wu_retries`, `_max_rounds`, `_reboot_timeout`, `_busy_timeout`, `win_workman_restart` |
-| `wu_optional.yaml` | `wu-run-optional-<categories>` | `wu_categories` (upgrades, updates, drivers), `win_workman_wu_optional_timeout` |
+| `wu_run.yaml` | `wu-run-<profile>`, trying a round again when Windows was installing the same updates or a download timed out or stalled | `wu_profile` (security, full, upgrades, cat-…), `win_workman_wu_unpause`, `win_workman_wu_retries`, `_max_rounds`, `_reboot_timeout`, `_busy_timeout`, `_stall_timeout`, `win_workman_restart` |
+| `wu_optional.yaml` | `wu-run-optional-<categories>` | `wu_categories` (upgrades, updates, drivers), `win_workman_wu_optional_timeout`, `_stall_timeout` |
 | `wu_pause.yaml` | `wu-max_pause_days-…`, `wu-pause-…` | `wu_pause_for`, `wu_max_pause_days` |
 | `wu_resume.yaml` | `wu-resume` | |
 | `wu_sync_ui.yaml` | `wu-sync_ui` | |
@@ -256,9 +256,10 @@ updates need their own step and why `TargetReleaseVersion` does not help.
 
 On a lab in Wi-Fi give the `wu_run` template few hosts at a time (forks 5–8): every
 host downloads the same cumulative at once, and with 27 laptops at forks 35 four of
-them timed out (`0x8024401C`). `wu-run` tries such a download again, but fewer hosts
-at once avoid the timeouts in the first place; do not run it while large images are
-copied on the same network.
+them timed out (`0x8024401C`). `wu-run` tries such a download again, and stops one
+that moves no byte for `win_workman_wu_stall_timeout` seconds (the agent would wait
+for ever), but fewer hosts at once avoid the timeouts in the first place; do not run
+it while large images are copied on the same network.
 
 ### `domain_join.yaml` — Join Windows hosts to the domain
 
