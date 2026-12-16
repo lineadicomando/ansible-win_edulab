@@ -3,7 +3,9 @@
 # shutdown is cancelled (shutdown /a) or stuck fails the step, so wf_hosts lists
 # only the hosts that went down. -e win_workman_shutdown_wait=false returns as
 # soon as the command is sent; win_workman_shutdown_wait_timeout (900) is the
-# margin after the delay, for hosts installing updates at shutdown.
+# margin after the delay, for hosts installing updates at shutdown. A host that
+# does not answer is already off: it completes the step (wf_off_is_done) and the
+# summary lists it as such.
 #
 # Workflow: the last step, after the unlock (maint_unlock.yaml).
 # Passes on: wf_hosts, wf_unreachable, wf_failed (see tasks/wf_step.yaml)
@@ -15,5 +17,6 @@
       ansible.builtin.import_tasks: tasks/wf_step.yaml
       vars:
         wf_step: shutdown
+        wf_off_is_done: true
         wf_step_tasks:
           - shutdown

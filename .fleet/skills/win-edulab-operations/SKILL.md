@@ -22,7 +22,7 @@ playbook below, then to the template that runs it on the inventory wanted
 | **Power** | | |
 | `wol.yaml` | wakes the PCs (Wake-on-LAN) and waits until they answer | `win_workman_wol_timeout` |
 | `maint_restart.yaml` | restarts them: always, only those with a reboot pending, or settle (waits until Windows has finished its pending work, restarting as needed) | `restart_when` (always, pending, settle) |
-| `shutdown.yaml` | shuts them down and waits until they are off | |
+| `shutdown.yaml` | shuts them down and waits until they are off; hosts already off count as done | |
 | **Maintenance** | | |
 | `maint_lock.yaml` | maintenance mode: logs users off, logons restricted, a notice on the logon screen | title, text, force logoff |
 | `maint_unlock.yaml` | gives back what `maint_lock` saved; the user list is back on the logon screen without a restart | |

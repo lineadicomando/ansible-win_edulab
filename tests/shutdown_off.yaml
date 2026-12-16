@@ -1,0 +1,144 @@
+---
+# Test for the shutdown step of the playbooks on hosts already off: shutdown.yaml,
+# and win_wm.yaml with nothing but shutdown tasks, count a host that does not
+# answer as done (wf_off_is_done of playbooks/tasks/wf_step.yaml) instead of
+# failing it; a mixed todo still fails it.
+#
+#   ansible-playbook tests/shutdown_off.yaml
+#   ansible-playbook tests/shutdown_off.yaml -e vm_host=student01
+#
+# Each step is an ansible-playbook of its own, run by hand (no wf_tolerant), as
+# in tests/wf_step.yaml, on the test VM and on ghost (tests/wf_step/ghost.yaml),
+# which never answers. Needs no revert: it only shuts the VM down. On one host:
+#   1. win_wm with a mixed todo fails ghost, set aside in wf_unreachable
+#   2. win_wm todo=shutdown-abort succeeds on both, ghost passed on in wf_hosts
+#   3. shutdown.yaml shuts the VM down and succeeds, both in wf_hosts
+#   4. win_wm todo=shutdown-no_wait on the VM now off, and ghost: succeeds, both
+#      in wf_hosts, nothing in wf_unreachable
+# Every step asserts its outcome, so a green run is a passing test.
+
+- name: Wake target VM
+  ansible.builtin.import_playbook: ../playbooks/wol.yaml
+  vars:
+    target_hosts: "{{ vm_host | default('teacher') }}"
+
+- name: Authorize SSH key access
+  hosts: "{{ vm_host | default('teacher') }}"
+  gather_facts: false
+  tasks:
+    - name: Authorize SSH
+      ansible.builtin.include_role:
+        name: lineadicomando.win_workman.dispatcher
+      vars:
+        win_workman_tasks: [openssh-harden]
+
+- name: Shutdown step on hosts already off - shutdown_off
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    wf_test_host: "{{ vm_host | default('teacher') }}"
+    wf_test_targets: "{{ wf_test_host }},ghost"
+    wf_test_both: "{{ [wf_test_host, 'ghost'] | sort }}"
+    # Seconds the gate of each step waits for a host that does not answer
+    wf_test_gate: 10
+  tasks:
+    # ---- 1. a mixed todo -----------------------------------------------------
+
+    - name: Run a todo that is not only shutdown, on ghost
+      ansible.builtin.include_tasks: wf_step/run_step.yaml
+      vars:
+        wf_test_playbook: win_wm
+        wf_test_passed_on: {}
+        wf_test_vars:
+          target_hosts: ghost
+          t: chrome-info,shutdown
+          wf_connect_timeout: "{{ wf_test_gate }}"
+
+    - name: Assert ghost failed and was set aside as unreachable
+      ansible.builtin.assert:
+        that:
+          - wf_test.rc != 0
+          - wf_test.recap.ghost.failures == 1
+          - wf_test.stats.wf_hosts == []
+          - wf_test.stats.wf_unreachable == ['ghost']
+        fail_msg: "{{ wf_test | to_json }}"
+
+    # ---- 2. win_wm with shutdown tasks only ------------------------------------
+
+    - name: Cancel shutdowns on both hosts
+      ansible.builtin.include_tasks: wf_step/run_step.yaml
+      vars:
+        wf_test_playbook: win_wm
+        wf_test_passed_on: {}
+        wf_test_vars:
+          target_hosts: "{{ wf_test_targets }}"
+          t: shutdown-abort
+          wf_connect_timeout: "{{ wf_test_gate }}"
+
+    - name: Assert the run succeeded with ghost as done
+      ansible.builtin.assert:
+        that:
+          - wf_test.rc == 0
+          - wf_test.recap.ghost.failures == 0
+          - wf_test.recap[wf_test_host].failures == 0
+          - wf_test.stats.wf_hosts | sort == wf_test_both
+          - wf_test.stats.wf_unreachable == []
+          - wf_test.stats.wf_failed == {}
+        fail_msg: "{{ wf_test | to_json }}"
+
+    # ---- 3. shutdown.yaml ------------------------------------------------------
+
+    - name: Shut both hosts down
+      ansible.builtin.include_tasks: wf_step/run_step.yaml
+      vars:
+        wf_test_playbook: shutdown
+        wf_test_passed_on: {}
+        wf_test_vars:
+          target_hosts: "{{ wf_test_targets }}"
+          wf_connect_timeout: "{{ wf_test_gate }}"
+          win_workman_shutdown_timeout: 10
+
+    - name: Wait for libvirt to see the domain shut off
+      ansible.builtin.command: virsh -c qemu:///system domstate {{ hostvars[wf_test_host].libvirt_domain }}
+      register: wf_test_domstate
+      until: wf_test_domstate.stdout | trim == 'shut off'
+      retries: 24
+      delay: 5
+      changed_when: false
+      environment:
+        LC_ALL: C  # virsh translates the state: "terminato" on an Italian host
+
+    - name: Assert the run succeeded with both hosts done
+      ansible.builtin.assert:
+        that:
+          - wf_test.rc == 0
+          - wf_test.recap.ghost.failures == 0
+          - wf_test.recap[wf_test_host].failures == 0
+          - wf_test.stats.wf_hosts | sort == wf_test_both
+          - wf_test.stats.wf_unreachable == []
+          - wf_test.stats.wf_failed == {}
+        fail_msg: "{{ wf_test | to_json }}"
+
+    # ---- 4. the VM now off -----------------------------------------------------
+
+    - name: Shut both hosts down again, without waiting
+      ansible.builtin.include_tasks: wf_step/run_step.yaml
+      vars:
+        wf_test_playbook: win_wm
+        wf_test_passed_on: {}
+        wf_test_vars:
+          target_hosts: "{{ wf_test_targets }}"
+          t: shutdown-no_wait
+          wf_connect_timeout: "{{ wf_test_gate }}"
+
+    - name: Assert the run succeeded with both hosts already off
+      ansible.builtin.assert:
+        that:
+          - wf_test.rc == 0
+          - wf_test.recap.ghost.failures == 0
+          - wf_test.recap[wf_test_host].failures == 0
+          - wf_test.stats.wf_hosts | sort == wf_test_both
+          - wf_test.stats.wf_unreachable == []
+          - wf_test.stats.wf_failed == {}
+        fail_msg: "{{ wf_test | to_json }}"

@@ -40,6 +40,14 @@ Not on the job templates: a template launched alone would then succeed with
 hosts failed, and nothing after it would say so. A workflow's own variables
 need a cockpit-fleet released after 0.4.0.
 
+**Hosts already off.** A step that switches hosts off sets `wf_off_is_done`: a
+host that does not answer the gate has done the step, and goes on in `wf_hosts`
+instead of `wf_unreachable`, without failing (the summary lists it as already
+off). `shutdown.yaml` sets it, and so does `win_wm.yaml` when `todo` holds nothing
+but `shutdown` tasks (`shutdown-no_wait`, `wol,shutdown`); a mixed `todo`
+(`chrome,shutdown`) fails an off host as any other step. A PC on with sshd stopped
+looks the same as one off.
+
 **What steps pass on.** Names start with `wf_`, because what a step passes on
 wins over the survey of the next one:
 
@@ -88,7 +96,7 @@ in `wf_failed` with what Windows was doing.
 | **Power and reachability** | | |
 | `wol.yaml` | `wol`, then the gate | `win_workman_wol_timeout`, `wf_connect_timeout` |
 | `maint_restart.yaml` | `restart`, `restart-if-pending` or `restart-settle` | `restart_when` (always, pending, settle), `win_workman_restart_settle_timeout` |
-| `shutdown.yaml` | `shutdown` | `win_workman_shutdown_wait`, `_wait_timeout` |
+| `shutdown.yaml` | `shutdown`; a host already off completes the step | `win_workman_shutdown_wait`, `_wait_timeout` |
 | **Maintenance** | | |
 | `maint_lock.yaml` | `lock` | `win_workman_mode_title`, `_text`, `_force_logoff` |
 | `maint_unlock.yaml` | `lock-off`, on `wf_locked` | `wf_connect_timeout` |

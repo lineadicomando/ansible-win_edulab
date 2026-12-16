@@ -16,6 +16,9 @@
 # A wol in todo (todo=wol,chrome) wakes the hosts before the other tasks,
 # whatever its place in the list: a host has to be awake for the dispatcher to
 # reach it.
+# When todo holds nothing but shutdown tasks (todo=shutdown-no_wait), a host
+# that does not answer is already off and completes the step; in a mixed list
+# (todo=chrome,shutdown) it does not answer the other tasks and fails as usual.
 #
 # Survey: todo (text) task strings joined by commas
 # Passes on: wf_hosts, wf_unreachable, wf_failed (see tasks/wf_step.yaml)
@@ -25,10 +28,12 @@
   vars:
     todo: "{{ t | default('') }}"
     _t_list: "{{ todo.split(',') | map('trim') | select | list if todo is string else todo }}"
+    _t_run: "{{ _t_list | reject('in', ['wol', 'wol-on']) | list }}"
   tasks:
     - name: Run the tasks
       ansible.builtin.import_tasks: tasks/wf_step.yaml
       vars:
         wf_step: win_wm
         wf_wake: "{{ _t_list | select('in', ['wol', 'wol-on']) | list | length > 0 }}"
-        wf_step_tasks: "{{ _t_list | reject('in', ['wol', 'wol-on']) | list }}"
+        wf_step_tasks: "{{ _t_run }}"
+        wf_off_is_done: "{{ _t_run | length > 0 and _t_run | reject('match', '^shutdown(-|$)') | list | length == 0 }}"

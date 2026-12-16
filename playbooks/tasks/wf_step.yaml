@@ -25,6 +25,12 @@
 #   wf_step_publish       {name passed on: fact name}: the fact of each host that
 #                         has it, passed on as {host: value}
 #   wf_step_publish_keys  keep only these top-level keys of each published fact
+#   wf_off_is_done        (bool, false) a host that does not answer the gate has
+#                         done the step: it is passed on in wf_hosts, not in
+#                         wf_unreachable, does not fail, and the summary lists it
+#                         as already off. For the steps that switch hosts off
+#                         (shutdown.yaml), where a lab partly off is the common
+#                         case; a host on with sshd stopped looks the same
 #
 # A workflow, a template, a variable set or a survey may set:
 #   wf_tolerant           (bool, false) a host that fails or does not answer is
@@ -83,7 +89,7 @@
 
 - name: Record whether the host answered
   ansible.builtin.set_fact:
-    wf_host_state: "{{ 'unreachable' if _wf_gate is failed else 'ok' }}"
+    wf_host_state: "{{ 'ok' if _wf_gate is not failed else ('off' if wf_off_is_done | default(false) | bool else 'unreachable') }}"
     wf_host_error: "{{ (wf_step ~ ': unreachable, ' ~ (_wf_gate.msg | default(''))) if _wf_gate is failed else '' }}"
 
 - name: Run the step
@@ -116,7 +122,7 @@
         {%- set st = hostvars[h].wf_host_state | default('failed') -%}
         {%- if h not in ansible_play_hosts -%}
           {%- set ns.failed = ns.failed | combine({h: wf_step ~ ': connection lost during the step'}) -%}
-        {%- elif st == 'ok' -%}
+        {%- elif st in ['ok', 'off'] -%}
           {%- set ns.ok = ns.ok + [h] -%}
         {%- elif st == 'unreachable' -%}
           {%- set ns.unreachable = ns.unreachable + [h] -%}
@@ -162,13 +168,15 @@
   ansible.builtin.debug:
     msg: >-
       {{
-        [wf_step ~ ': ' ~ (ansible_play_hosts_all | map('extract', hostvars) | selectattr('wf_host_state', 'eq', 'ok') | list | length)
+        [wf_step ~ ': ' ~ (ansible_play_hosts_all | map('extract', hostvars) | selectattr('wf_host_state', 'in', ['ok', 'off']) | list | length)
           ~ ' of ' ~ (ansible_play_hosts_all | length) ~ ' host(s) completed']
+        + (['Already off: ' ~ _wf_off | join(', ')] if _wf_off else [])
         + (['Unreachable: ' ~ _wf_unreach | join(', ')] if _wf_unreach else [])
         + (['Failed: ' ~ _wf_failed_hosts | join(', ')] if _wf_failed_hosts else [])
       }}
   run_once: true
   vars:
+    _wf_off: "{{ ansible_play_hosts_all | map('extract', hostvars) | selectattr('wf_host_state', 'eq', 'off') | map(attribute='inventory_hostname') | list }}"
     _wf_unreach: "{{ ansible_play_hosts_all | map('extract', hostvars) | selectattr('wf_host_state', 'eq', 'unreachable') | map(attribute='inventory_hostname') | list }}"
     _wf_failed_hosts: "{{ ansible_play_hosts_all | map('extract', hostvars) | selectattr('wf_host_state', 'eq', 'failed') | map(attribute='inventory_hostname') | list }}"
 
@@ -177,7 +185,7 @@
     msg: "{{ wf_host_error | trim }}"
   when:
     - not (wf_tolerant | default(false) | bool)
-    - wf_host_state != 'ok'
+    - wf_host_state not in ['ok', 'off']
 
 # Ansible resumes a cleared host at the task after the one it lost, but the
 # linear strategy only picks up such tasks once past the last task of the play:

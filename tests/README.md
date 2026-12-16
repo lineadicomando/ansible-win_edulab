@@ -42,6 +42,7 @@ wakes them, runs, and asserts every step: a green run is a passing test.
 | `autoshutdown.yaml` | `autoshutdown`: schedule forms, validation, off; the task fires daily and weekly, and not on other days | one to three Windows |
 | `w32time.yaml` | `w32time`: Windows defaults, NTP servers in client mode, idempotence, resync of +1 h, +2 days and -1 day, sync at service start, refusals, `off`; with `-e w32time_test=domain`, on a domain already up: domain hierarchy, `ntp` override, resync from the DC, policy, a DC without NTP (`w32time_shift.yaml` is its include) | one Windows; DC for `domain` |
 | `shutdown_wait.yaml` | `shutdown` waits for the host to go offline, fails on a cancelled shutdown, returns at once with `win_workman_shutdown_wait=false` or `shutdown-no_wait`; every action skips a host already off without an error; no revert | one Windows |
+| `shutdown_off.yaml` | `shutdown.yaml` and `win_wm.yaml` with only `shutdown` tasks count a host that does not answer as done, with no failure; a mixed `todo` still fails it; no revert | one Windows |
 | `shutdown_if_nouser.yaml` | `shutdown-if-nouser`: stays on with an Active or Disconnected session, shuts down without | one Windows |
 | `usr_zed.yaml` | Per-user deferred install (`usr` action) with domain users, on `zed`; builds the domain first | DC, one Windows |
 | `samba_share.yaml` | Shared folders: SMB access per user, drive mapping at logon, revoke, delete; on a domain that is already up | DC, one Windows |
@@ -119,7 +120,7 @@ Most tests start the same way, embedded, so no manual preparation is needed:
 3. Run the steps under test, each followed by its assert (`openssh-harden` first in
    those that drive a PC over SSH for long: `deploy`, `lock`, `web_lock`, `wf_step`, …)
 
-Revert nothing, on purpose: `shutdown_wait.yaml`; `samba_share.yaml`,
+Revert nothing, on purpose: `shutdown_wait.yaml`, `shutdown_off.yaml`; `samba_share.yaml`,
 `samba_dc_users.yaml` alone and `w32time.yaml -e w32time_test=domain`, which run on the
 domain `samba_dc.yaml` or `usr_zed.yaml` left. `usr_zed.yaml` reverts through
 `samba_dc.yaml`, which it imports.
