@@ -44,7 +44,9 @@ ansible_vault_become_password: "<privilege-escalation-password>"
 | `ansible_vault_password` | `ansible_password` |
 | `ansible_vault_become_password` | `ansible_become_password` |
 
-Pattern: vault variables use the `ansible_vault_*` prefix. Variables in `vars.yaml` reference them as `{{ ansible_vault_<name> }}`.
+Connection secrets use the `ansible_vault_*` prefix and are referenced from `vars.yaml`
+as `{{ ansible_vault_<name> }}`. A role secret (`win_workman_domain_admin_password`) is
+defined in the vault under its role variable name.
 
 ---
 
@@ -87,17 +89,12 @@ ansible-vault encrypt inventories/<lab>/group_vars/all/vault.yaml
 
 ## Creating the vault for a new inventory
 
-```bash
-# Create an empty encrypted file
-ansible-vault create inventories/<lab>/group_vars/all/vault.yaml
-```
-
-Minimum content:
-```yaml
----
-ansible_vault_password: "<password>"
-ansible_vault_become_password: "<become-password>"
-```
+Copy `inventories/<lab>/group_vars/all/vault.yaml.example` to `vault.yaml`, fill it in,
+then `ansible-vault encrypt` it (`mcp/preflight.py` checks it is encrypted); without the
+example, `ansible-vault create`. Variables: those of the example
+(`ansible_vault_password`, `ansible_vault_become_password`), plus
+`win_workman_domain_admin_password` only for PCs that join a domain. Details:
+`docs/installation.md`.
 
 ---
 

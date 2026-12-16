@@ -270,8 +270,11 @@ when the evaluation period expires.
   --get-zone-of-interface=virbr0` must be `libvirt` (fix: `--zone=libvirt
   --add-interface=virbr0 --permanent`); `journalctl -u virsh_wakeonlan.service`.
   `tcpdump` on virbr0 does not show the packet even when it arrives.
-- **Shutdown**: the first ACPI `virsh shutdown` of a Windows VM is often ignored, the
-  second works. Avoid `virsh destroy`.
+- **Shutdown**: ACPI `virsh shutdown` of a Windows VM is often ignored (on the lock
+  screen, for minutes). Over SSH, `shutdown.exe /s /f /t 3` (`run_powershell`) is
+  immediate. Wait for `terminato` before starting the next VM; avoid `virsh destroy`.
+- **Right after a start** SSH may answer, then drop for a minute (`Connection timed
+  out`, `#< CLIXML`): wait and run again.
 - **After a revert** the guest clock may be an hour behind (compare durations, not host
   times) and TiWorker runs for a long time: `wait_installer` ignores it (MSI mutex
   only, 120 s at most); `restart` waits for idle servicing on purpose.

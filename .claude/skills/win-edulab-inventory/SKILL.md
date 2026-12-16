@@ -34,15 +34,17 @@ inventories/<lab>/
 ├── group_vars/
 │   ├── all/
 │   │   ├── vars.yaml                   # plaintext variables (shared across all hosts)
-│   │   └── vault.yaml                  # secrets encrypted with Ansible Vault
+│   │   ├── vault.yaml                  # secrets encrypted with Ansible Vault
+│   │   └── test_vms.yaml               # school only: test VM build settings
 │   ├── teachers/
 │   │   └── vars.yaml                   # variables specific to teacher PCs
 │   ├── students/
 │   │   └── vars.yaml                   # variables specific to student PCs
-│   └── win_managed/
-│       └── vars.yaml                   # SSH/PowerShell connection settings for the Windows PCs
+│   ├── win_managed/
+│   │   └── vars.yaml                   # SSH/PowerShell connection settings for the Windows PCs
+│   └── samba_dc/vars.yaml              # school only: the test DC fixture
 └── host_vars/
-    └── <HOSTNAME>.yaml                 # per-host overrides (e.g. teacher.yaml)
+    └── <HOSTNAME>.yaml                 # per-host overrides (school: dc01.yaml)
 ```
 
 ---
@@ -112,6 +114,8 @@ ansible_user: maint
 ansible_password: "{{ ansible_vault_password }}"
 ansible_become_password: "{{ ansible_vault_become_password }}"
 ansible_domain: "<domain>"
+ansible_subnet: <lab subnet>
+ansible_broadcast: <broadcast address>              # wol
 ansible_ssh_private_key_file: ~/.ssh/id_ed25519      # used by ssh -i
 ansible_ssh_pub_key_path: ~/.ssh/id_ed25519.pub      # written to the hosts by openssh and win_iso
 ansible_ssh_common_args: "-o StrictHostKeyChecking=no ... -o ServerAliveInterval=15 -o ServerAliveCountMax=4"
@@ -133,7 +137,9 @@ Keep the two key variables apart: `ansible_ssh_pub_key_path` is copied into
 installation ISO (role `win_iso`). Pointing it at the private key, or passing the
 key with `-i` in `ansible_ssh_common_args`, puts the private key on every PC.
 
-Sensitive values (passwords) are always **referenced from the vault** — never written in plaintext in `vars.yaml`.
+Sensitive values are always in the vault, never in plaintext in `vars.yaml`: referenced
+from it (`ansible_password: "{{ ansible_vault_password }}"`) or defined there directly
+(`win_workman_domain_admin_password`).
 
 ---
 

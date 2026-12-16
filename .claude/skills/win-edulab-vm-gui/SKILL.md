@@ -28,6 +28,7 @@ tools/vm/vmgui.py teacher shot login          # /tmp/vmgui/<domain>/login.png 12
 tools/vm/vmgui.py teacher click 640 400       # pixels of the last screenshot
 tools/vm/vmgui.py teacher click 640 400 --right
 tools/vm/vmgui.py teacher click 640 400 --double
+tools/vm/vmgui.py teacher move 640 400        # mouse only; wakes a blank screen
 tools/vm/vmgui.py teacher scroll 3            # wheel down; -3 up
 tools/vm/vmgui.py teacher key KEY_LEFTMETA KEY_R
 tools/vm/vmgui.py teacher type 'notepad' --enter
@@ -65,4 +66,4 @@ Keep screenshots few and named after the step; they stay in `/tmp/vmgui/`.
 - Browser address bar: `key KEY_LEFTCTRL KEY_L`, `type <url>`, then `key KEY_DELETE`
   before `KEY_ENTER`, or Edge completes the address from history.
 - Coordinates move if a window is not maximised: maximise first (`KEY_LEFTMETA KEY_UP`).
-- A black screenshot usually means the display is off: send `KEY_LEFTSHIFT` or move the mouse.
+- A black screenshot usually means the display is off: send `KEY_LEFTSHIFT` or `move X Y`.

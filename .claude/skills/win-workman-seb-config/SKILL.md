@@ -17,16 +17,19 @@ Installed version: see `roles/seb/vars/main.yaml` in the collection.
 
 | Task | Effect |
 |------|--------|
-| `seb` | Install SEB (pulls in `vcredist14` as a dependency) |
+| `seb` | Install SEB (pulls in `vcredist14` as a dependency; `seb-on-nodep` skips it) |
 | `seb-off` | Uninstall |
 | `seb-deploy` | Render `win_workman_seb_client_settings` and write it to the target |
 | `seb-undeploy` | Remove the deployed `.seb` file |
-| `seb-config_key` | Report the Config Key for the current settings |
+| `seb-config_key` | Experimental: SHA-256 of the generated `.seb` (`run_once`); usually differs from SEB's own Config Key, cross-check in SEB Config Tool |
 
 | Variable | Default |
 |----------|---------|
 | `win_workman_seb_client_settings` | baseline dict in `roles/seb/defaults/main.yaml` |
 | `win_workman_seb_client_settings_dest` | `C:\ProgramData\SafeExamBrowser\SebClientSettings.seb` |
+| `win_workman_seb_shortcuts` | `false` |
+
+An override replaces the whole baseline dict; it is not merged.
 
 The settings dict is passed through the dispatcher, so it belongs in the play `vars:` of
 the role (as `playbooks/seb_classroom.yaml` does) or in `group_vars`, not in a task string.
@@ -59,6 +62,7 @@ win_workman_seb_client_settings:
   killExplorerShell: true
   removeBrowserProfile: true       # wipe cache/profile on quit, no leakage between sessions
   allowVirtualMachine: false       # true only for VM-based test labs (see allowedDisplaysIgnoreFailure)
+  allowScreenSharing: true         # required with Veyon, otherwise black screen
   hookKeys: true                   # master switch — every key hook below needs it
   enableAltTab: false              # default is true
   enableAltCtrl: false             # default is true
@@ -133,7 +137,7 @@ query fails on a QEMU/KVM test VM, so set it to true there, never in a lab confi
 (**Win only**, false — use when `createNewDesktop` is false), `allowSwitchToApplications`
 (false), `allowVirtualMachine` (false), `setVmwareConfiguration` (**Win only**),
 `touchOptimized` (**Win only**), `sebServicePolicy` (**Win only**, 0 ignore / 1 warn /
-2 force, default 2), `sebServiceIgnore` (**Win 3.x**), `allowScreenSharing` (RDP, false),
+2 force, default 2), `sebServiceIgnore` (**Win 3.x**), `allowScreenSharing` (false; must be true when Veyon is used),
 `allowVideoCapture` / `allowAudioCapture` (Win 2.1.6+, false).
 
 **Keyboard hooks** — Windows only, all require `hookKeys: true` (default true):
@@ -141,6 +145,8 @@ query fails on a QEMU/KVM test VM, so set it to true there, never in a lab confi
 (false), `enableAltMouseWheel`, `enableAltTab` (**true**), `enableAltF4` (false),
 `enablePrintScreen` (false), `enableRightMouse` (false), `enableStartMenu` (false),
 `enableF1`–`enableF4` (false), `enableF5` (**true**), `enableF6`–`enableF12` (false).
+`enableInjected` (Win 3.10.3+; false drops injected keystrokes, Veyon remote control
+included).
 
 **Ctrl+Alt+Del security screen** — Windows only, all default false:
 `insideSebEnableChangeAPassword`, `insideSebEnableEaseOfAccess`,
@@ -215,5 +221,6 @@ honoured on Windows), `hashedAdminPassword` / `hashedQuitPassword` (SHA-256 hex)
 Sort each key into three buckets: effective on Windows (with its current value),
 ineffective (with the reason from the table above), and worth adding for a managed school
 lab. The most common real findings are a `clipboardPolicy` left at its default 2, a
-missing `enableAltCtrl: false`, and an `enablePrivateClipboard` carried over from a
+missing `enableAltCtrl: false` (the role baseline keeps it `true` on purpose, for
+technicians: decide per lab), and an `enablePrivateClipboard` carried over from a
 Windows 2.x config.

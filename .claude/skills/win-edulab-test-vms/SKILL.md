@@ -20,7 +20,7 @@ Everything comes from the inventory, never from a playbook:
 | `ansible_host`, `ansible_mac` | `hosts.yaml`, per host | static IP set in the guest, NIC MAC, `wol` |
 | `test_vm_*` (network, pool, size, locale) | `group_vars/all/test_vms.yaml` | build playbooks, `virsh.yaml` |
 | `test_vm_win11_iso`, `test_vm_debian_iso` | `local/test_vms.yaml` (untracked) | build playbooks |
-| `ansible_user`, `ansible_password` | `group_vars/all` + vault | account created by the build |
+| `ansible_user`, `ansible_password` | `group_vars/all/vars.yaml` (password: `ansible_vault_password` of `vault.yaml`) | account created by the build |
 
 When a VM disagrees with the inventory, fix the VM (or rebuild it), not the inventory.
 

@@ -102,11 +102,11 @@ under test.
 
 For a full lifecycle test that can be re-run cleanly, follow this structure:
 
-> **Wake through `../playbooks/wol.yaml`** with `target_hosts`, and run
-> `openssh-harden` inside the test play. `win_wm.yaml` now honours
-> `target_hosts` too (default `win_managed`, a `wol` in `todo` wakes first), but
-> its gate fails a host that is still booting: `wol.yaml` waits for it. Check
-> with `ansible-playbook <test> --list-hosts`.
+> **Wake** with `../playbooks/wol.yaml` and `target_hosts`, or put `wol` in the `todo`
+> of `win_wm.yaml` (it honours `target_hosts` too, default `win_managed`, and waits
+> as `wol.yaml` does; without `wol` a host still booting past `wf_connect_timeout`,
+> 30 s, is set aside and fails at the end). Run `openssh-harden` inside the test
+> play. Check with `ansible-playbook <test> --list-hosts`.
 
 ```yaml
 ---
@@ -180,8 +180,8 @@ restart → agent log `end exit=0` → `usr-info` → `usr-off` + `usr-apply` �
   on disk. It is not enough for every NSIS uninstaller: some relaunch the temp copy even
   under `Start-Process -Wait`, so the helper returns while the removal is still going. If
   leftovers persist with the flag already set, poll for the worker process (`Un_A`,
-  `uninstall`) in an `after_uninstall_ps_script` before judging the result — the
-  `redpanda_cpp` role carries that pattern.
+  `uninstall`) in an `after_uninstall_ps_script` before judging the result (no role
+  carries it today: `redpanda_cpp` dropped its loop).
 - **`download` re-downloads every run** — the checksum is wrong (without one it only
   fetches a newer remote file).
 - **`copy` fails** — `win_workman_remote_tmp` dir does not exist or SSH not accessible;

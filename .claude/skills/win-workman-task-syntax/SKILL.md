@@ -10,7 +10,7 @@ description: Use when writing, parsing, or debugging win_workman task strings â€
 ```
 
 Always dashes, never spaces; a role name never contains one (`display_scale`). Action
-omitted: the schema's `default_action` (`on` for packages; `wu` run, `wallpaper` set,
+omitted: the schema's `default_action` (`on` for packages; `wu` run, `wallpaper` on (set and lock),
 `zed` usr). Several tasks: a list, or comma-separated in `todo`.
 
 Standard package actions: `on`, `off`, `info`, `download`, `copy`, `shortcuts`,

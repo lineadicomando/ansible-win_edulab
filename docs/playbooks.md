@@ -18,7 +18,7 @@ target_hosts=<group|host>` replaces it, `-l` narrows it, as does the limit of a
 cockpit-fleet template. Inside a workflow, a step runs on the hosts the step
 before it passed on (`wf_hosts`).
 
-**One step, one shared body.** Every playbook imports
+**One step, one shared body.** Every step playbook (all but `maintenance.yaml`, `wf_report.yaml`, `uup_wim_build.yaml`, `win_iso_build.yaml`) imports
 `playbooks/tasks/wf_step.yaml`, which wraps its win_workman tasks:
 
 1. a gate waits up to `wf_connect_timeout` seconds (30) for each host; one that

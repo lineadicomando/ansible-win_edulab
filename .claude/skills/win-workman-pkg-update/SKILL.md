@@ -18,8 +18,8 @@ a VM, see `win-workman-pkg-test`. This skill covers only the bump procedure.
 
 ## Before anything: the collection is a separate git repo
 
-`ansible_collections/lineadicomando/win_workman` is a **symlink** to a checkout of
-`github.com/lineadicomando/ansible-collection-win_workman` (same for `samba_dc`, a test-only
+`ansible_collections/lineadicomando/win_workman` is a **symlink** to a checkout whose `origin`
+is git.cmdln.it (GitHub is a push mirror; the pin in `requirements.yaml` points at it) (same for `samba_dc`, a test-only
 dependency from `tests/requirements.yaml`).
 Editing a role leaves `git status` in `ansible-win_edulab` completely clean, and
 `git check-ignore` on the path fails with *"is beyond a symbolic link"* — the message is
@@ -60,7 +60,7 @@ curl -sIL --max-time 30 "<url>" | grep -iE '^(HTTP|content-length|last-modified)
 
 ### 3. Get the sha256 — preferably without downloading
 
-**GitHub releases (17 roles): use the API, never download.** Each asset carries a
+**GitHub releases (20 roles): use the API, never download.** Each asset carries a
 `digest` field that is exactly the value the schema needs:
 
 ```bash
@@ -183,10 +183,10 @@ Probed values, not assumptions. `sidecar` = a digest file next to the installer.
 
 | Vendor / roles | Version source | sha256 without downloading |
 |---|---|---|
-| GitHub releases — `dbeaver`, `embarcadero_devcpp`, `git`, `laragon`, `netbeans`, `notepadpp`, `ntop`, `peazip`, `powertoys`, `rustdesk`, `seb`, `tinycad`, `veyon`, `windirstat`, `winfsp`, `winmerge`, `zed` | `/releases/latest` or the API `tags` endpoint | **yes** — asset `digest` field in the API |
+| GitHub releases — `audacity`, `dbeaver`, `embarcadero_devcpp`, `git`, `goldendict`, `laragon`, `netbeans`, `notepadpp`, `ntop`, `peazip`, `powertoys`, `redpanda_cpp`, `rustdesk`, `seb`, `tinycad`, `veyon`, `windirstat`, `winfsp`, `winmerge`, `zed` | `/releases/latest` or the API `tags` endpoint | **yes** — asset `digest` field in the API |
 | Visual Studio Code — `vscode` | `update.code.visualstudio.com/api/update/win32-x64/stable/latest` | **yes** — the same JSON carries `productVersion`, `url` and `sha256hash` |
 | Mozilla — `firefox` | `download-installer.cdn.mozilla.net/pub/firefox/releases/` | **yes** — `<version>/SHA256SUMS` (HTTP 200 confirmed) |
-| Python — `python31x` | `python.org/ftp/python/` directory listing | no sidecar (`.sha256` → 404); the release page publishes an md5, so download and hash |
+| Python — `python310`…`python315` | `python.org/ftp/python/` directory listing | no sidecar (`.sha256` → 404); the release page publishes an md5, so download and hash |
 | Vivaldi | `vivaldi.com/download/` (page lists old versions too — filter) | no (`.sha256` and `.sha256sum` → 404) |
 | Blender | `download.blender.org/release/` | no (`.sha256` → 404) |
 | LibreOffice — `libreoffice` (two branches: still and fresh) | `download.documentfoundation.org/libreoffice/stable/` lists the current release of each branch; `testing/` is pre-release | **yes** — `download.documentfoundation.org/.../<file>.msi.sha256` (MirrorBrain; `.sha256sum` → 404, and the mirror pinned in the URL has none) |

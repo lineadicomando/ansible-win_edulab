@@ -197,7 +197,7 @@ galaxy_info:
         - all
 dependencies:
   - role: lineadicomando.win_workman.pkg_utils
-allow_duplicates: true
+allow_duplicates: false        # catalog roles; management roles use true
 ```
 
 ---
@@ -215,7 +215,7 @@ custom_actions:
     description: <what it does>
 defaults:
   - var: win_workman_<schema>_<option>
-    type: bool          # bool | str | list | int
+    type: bool          # bool | str | int | list | dict
     default: false
     description: <what it controls>
 notes: >

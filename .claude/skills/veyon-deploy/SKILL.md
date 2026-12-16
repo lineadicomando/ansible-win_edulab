@@ -28,6 +28,10 @@ the **veyon-reference** skill.
 `veyon-config` accepts a positional arg (`veyon-config-student`), but **`act_config.yaml`
 never reads it**. Master vs agent is decided by `win_workman_veyon_master` only.
 
+Master vs agent is fixed at install time: on a host that already has this version,
+`veyon-on-master` (or turning `win_workman_veyon_master` on) is a no-op, and so is the
+reverse. Run `veyon-off` first; configuration and keys survive.
+
 The project playbook is `playbooks/veyon.yaml` — `veyon` + `veyon-config` against
 `win_managed`, overridable with `-e target_hosts=<group>`.
 
@@ -76,11 +80,18 @@ win_workman_veyon_master: false
    set`, trying `KeyFileAuthentication`, `key-file`, `keyfile`, `1` in turn. Idempotent:
    a value already matching `/key/i` is left alone.
 4. **`import_keys`** — exports the currently installed key, fingerprints both sides on
-   the controller, and imports only on mismatch (deleting the old key first). This is why
-   re-running `veyon-config` reports no change.
+   the controller (stdin, no temp file), and imports only on mismatch: deletes the old
+   key, imports the new one, puts the old one back if that fails. This is why re-running
+   `veyon-config` reports no change.
 5. **`networkobjects_lab`** — only when `win_workman_veyon_master` is true **and**
    `win_workman_veyon_labs` is non-empty.
-6. **`cleanup_keys`** — removes the staged key material from the target.
+6. **`cleanup_keys`** — removes the staged and exported keys from the target, in an
+   `always` block (also after a failure).
+
+`veyon-cli` exits with `0xC0000005` after every command (4.11.5 over SSH, also 4.10.0),
+successful ones included: the role reads the `[OK]` status line, the exported PEM or the
+value read back (`roles/veyon/files/veyon_cli.ps1`), never `$LASTEXITCODE`. Do the same
+in a `run_powershell` check.
 
 Steps 3, 4 and 5 notify the `Restart Veyon Service` handler.
 
@@ -151,6 +162,7 @@ Open on the clients; 11400 matters on the teacher PC for demo mode.
 | Clients invisible in Master | Key never imported, or the two sides disagree on auth method | Re-run `veyon-config` on **both** master and agents; it converges them |
 | A second location named like the group (e.g. `win_managed`) next to the real one | The master's location has its own name | Remove the extra location by UUID, set `{group, name}` in `win_workman_veyon_labs`, re-run `veyon-config` |
 | Location full of entries not in the inventory | Hand-added computers, kept on purpose | Re-run with `win_workman_veyon_lab_prune: true`, or `win_workman_veyon_lab_force_replace: true` to rebuild it |
+| `Import failed ... key files already exist` | win_workman < v0.27.0 on Veyon 4.11.5: the exit-code crash read the installed key as missing | Update the pin to v0.27.0 or later |
 | Config change not taking effect | Service not restarted | The handler fires on change; check `VeyonService` state with `run_powershell` |
 
 Reading state on a host — through the MCP server, never `ansible -m win_shell`:

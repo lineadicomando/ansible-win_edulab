@@ -15,8 +15,8 @@ description: Use when writing or reviewing playbooks for this project — covers
 
 ## Base playbook structure — one workflow step
 
-Every playbook in `playbooks/` is one step that a cockpit-fleet workflow can
-chain, and imports the shared body `playbooks/tasks/wf_step.yaml`:
+Every step playbook in `playbooks/` (all but `maintenance.yaml`, `wf_report.yaml`, `uup_wim_build.yaml`, `win_iso_build.yaml`) is one step that a cockpit-fleet
+workflow can chain, and imports the shared body `playbooks/tasks/wf_step.yaml`:
 
 ```yaml
 ---
@@ -110,6 +110,7 @@ Files in `tests/` chain multiple plays with `import_playbook`:
     - role: lineadicomando.win_workman.dispatcher
       vars:
         win_workman_tasks:
+          - openssh-harden
           - "<role>"
 ```
 
