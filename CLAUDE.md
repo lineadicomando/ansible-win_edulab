@@ -67,8 +67,9 @@ playbook only when generalised (no hardcoded hosts or paths, parameters as varia
 
 ## 7. Test VMs
 
-How to build, start, revert and drive them: skills `win-edulab-test-vms`,
-`win-edulab-vm-gui`. Which machines, ISOs and resources this workstation has, and the
+How to build, start and revert them: skill `win-edulab-test-vms`. Test and develop on
+them through SSH (MCP) and through their console (screenshots, keyboard, mouse, graphical
+logon), both ordinary channels; verify an effect where it shows: skill `win-edulab-vm-gui`. Which machines, ISOs and resources this workstation has, and the
 standing permissions: `CLAUDE.local.md` (untracked; if missing, ask). The `school`
 inventory is the source of truth for names, addresses and MACs. Check free memory before
 every start; build with `tests/vm_build_windows.yaml` / `tests/vm_build_dc.yaml`; ask

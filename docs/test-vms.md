@@ -115,6 +115,22 @@ sudo firewall-cmd --reload
 Without this service the test playbooks still revert the snapshot, but the wake
 step waits 300 seconds on port 22 and fails unless the VM is started by hand.
 
+### Two channels: SSH and the console
+
+A running test VM is tested and developed on through two ordinary channels:
+
+- **SSH**: `run_tasks`, `run_powershell`, the test playbooks. Automation and assertions,
+  as the inventory account, with no desktop.
+- **The console**: `tools/vm/vmgui.py <host>` takes screenshots and sends keys and mouse
+  events from the hypervisor (`virsh screenshot`, `virsh send-key`, QMP), with nothing
+  installed in the guest. Graphical logon as `maint` or a test user, a PowerShell window
+  in the user's session, what a role shows on screen, the VM in any state, also with SSH
+  down.
+
+A test is complete when its effect is verified where it shows: a value over SSH, a
+desktop, a logon screen or a user's session on the console. How to drive it: skill
+`win-edulab-vm-gui`.
+
 ---
 
 ## Network and addressing
@@ -280,8 +296,8 @@ when the evaluation period expires.
   `tools/vm/vmgui.py` and run `Stop-Computer -Force` in a PowerShell window.
 - **SSH unreachable, VM running**: diagnose and act from the console as `maint`
   (`tools/vm/vmgui.py`, Win+R, `powershell -NoExit -Command "..."`, read the screenshot)
-  before any `virsh destroy`. Procedure: skill `win-edulab-vm-gui`, **A VM that SSH
-  cannot reach**.
+  before any `virsh destroy`. Procedure: skill `win-edulab-vm-gui`, **When SSH does
+  not answer**.
 - **Right after a start** SSH may answer, then drop for a minute (`Connection timed
   out`, `#< CLIXML`): wait and run again.
 - **After a revert** the guest clock may be an hour behind (compare durations, not host

@@ -13,7 +13,7 @@ The skills located in `.claude/skills/` are loaded by Claude Code when a user's 
 | `win-edulab-playbook` | Writing playbooks; `playbooks/` vs `tests/` vs `local/` |
 | `win-edulab-vault` | Vault secrets: location, naming, encrypt/decrypt |
 | `win-edulab-test-vms` | Building, starting, reverting and snapshotting the test VMs |
-| `win-edulab-vm-gui` | Screenshots, clicks and typing on a test VM's desktop |
+| `win-edulab-vm-gui` | Testing and developing on a test VM through its console: screenshots, keys, mouse, graphical logon, PowerShell in a user session |
 | `win-workman-task-syntax` | Task strings and the dispatcher |
 | `win-workman-schema` | Package schema templates and mistakes |
 | `win-workman-new-role` | Adding a software role to win_workman |

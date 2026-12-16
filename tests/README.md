@@ -63,6 +63,11 @@ hosts of `inventories/school`, each naming its libvirt domain in `libvirt_domain
 packages, addresses, builds, the `baseline` snapshot and licensing:
 [`docs/test-vms.md`](../docs/test-vms.md). Linux control node only (not WSL2).
 
+Besides SSH, every VM is driven through its console with `tools/vm/vmgui.py`
+(screenshots, keys, mouse, graphical logon): the way to check what a role leaves on the
+desktop or in a user's session, and to try things interactively. Both are ordinary test
+channels; see [`docs/test-vms.md`](../docs/test-vms.md), **Two channels**.
+
 ## The test domain controller
 
 win_edulab works with any AD domain and does not build one. The domain of the test

@@ -96,6 +96,11 @@ under test.
 > finished. `embarcadero_devcpp` passed steps 9 and 10 while leaving 5862 files
 > (406 MB) on disk. Verify with `run_powershell`, not with `info`.
 
+What a user meets is checked on the console (skill `win-edulab-vm-gui`): after step 4,
+log on and see the shortcut on the desktop and in Start, start the program, check its
+language and first-run dialogs; after step 8, that they are gone. For a per-user
+package, log on as the test user.
+
 ---
 
 ## Writing a test playbook in tests/

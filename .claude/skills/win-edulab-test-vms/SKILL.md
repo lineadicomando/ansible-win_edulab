@@ -124,7 +124,10 @@ ansible-playbook tests/virsh.yaml -e '{"vm":["win_managed"],"cmd":"start"}'
   `shutdown.exe /s /f /t 3` is immediate. After a domain test shut the Windows VMs down
   **before the DC**: the DC is their only DNS server, and without it `sshd` sends no
   banner. A VM that SSH cannot reach is handled from its console: skill
-  `win-edulab-vm-gui`, **A VM that SSH cannot reach**.
+  `win-edulab-vm-gui`, **When SSH does not answer**.
+- Two channels for testing on a running VM, both ordinary: SSH (`run_tasks`,
+  `run_powershell`) and the console (screen, keyboard, mouse; graphical logon as `maint`
+  or a test user): skill `win-edulab-vm-gui`.
 
 ## Snapshots
 
