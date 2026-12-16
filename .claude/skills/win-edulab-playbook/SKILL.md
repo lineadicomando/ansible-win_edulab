@@ -46,7 +46,8 @@ that fail, `set_stats` of `wf_hosts`/`wf_unreachable`/`wf_failed`, and — unles
 `wf_tolerant` is true — fails those hosts at the end, so a run by hand fails as
 before. Its header documents the optional inputs: `wf_wake` (Wake-on-LAN
 first), `wf_step_mark`/`wf_step_unmark` (a host list passed on, as `wf_locked`),
-`wf_step_publish` (a per-host fact passed on, as `wf_wu_report`).
+`wf_step_publish` (a per-host fact passed on, as `wf_wu_report`),
+`wf_off_is_done` (a host that does not answer has done the step: `shutdown.yaml`).
 
 Rules:
 - `gather_facts: false` **always** — Windows PCs do not need Ansible facts

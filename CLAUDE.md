@@ -39,15 +39,18 @@ and report when re-invoked. Never `wait_run` straight after the start (it blocks
 chat), never `pgrep -f` (it matches the watcher). `wait_run` inline only when the next
 step needs the result; `run_status` reads without waiting. A shell run (`tests/`,
 `local/`) writes the same way: `> logs/<stamp>-<name>.log 2>&1; touch <log>.done`.
-Details: skill `win-edulab-mcp`, **Long runs**.
+The watcher stops after 30 min unless given `timeout` (up to 2 h). The log is written
+in blocks (a task header shows up with its result): to act while a task runs, watch
+the host. Details: skill `win-edulab-mcp`, **Long runs**.
 
 ## 4. Missing configuration: stop and say what is missing
 
 Before `run_tasks`, check that the inventory exists (default `school`), its vault is
 initialised with its password file and its SSH key files exist (`mcp/preflight.py` does
-it for `run_playbook` and `run_powershell`, not for `run_tasks`). If something is missing, name it ("Inventory 'lab_a' not found.
-Available: school"), point to the skills `win-edulab-inventory` / `win-edulab-vault`,
-and wait for the user before any workaround.
+it for `run_playbook` and `run_powershell`, not for `run_tasks`). If something is
+missing, name it ("Inventory 'lab_a' not found. Available: school"), point to the
+skills `win-edulab-inventory` / `win-edulab-vault`, and wait for the user before any
+workaround.
 
 ## 5. Commits
 
@@ -80,7 +83,7 @@ never touch libvirt domains the inventory does not name.
 `docs/architecture.md` (layout, design decisions), `docs/installation.md`, `docs/mcp.md`
 (servers, tools, logs), `docs/playbooks.md` (catalogue, cockpit-fleet workflows),
 `docs/test-vms.md`, `tests/README.md` (test playbooks), `docs/claude_code.md` (skills).
-Open work: `TODO.local.md` here (long entries in `local/todo/`), `TODO.md` in the
+Open work: `TODO.local.md` here (long entries in `local/todo/`, when any), `TODO.md` in the
 collection (details in its `docs/todo/`); what a release changes for users: the
 collection's `CHANGELOG.md`. Field observations (Windows Update, Veyon, …): the
 collection's role pages and `docs/roles/*/notes/`.

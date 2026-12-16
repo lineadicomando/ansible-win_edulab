@@ -34,8 +34,17 @@ server restart or the end of the session; a run whose runner died reads as ended
 with `..`) come back `isError`.
 
 How long: a restart takes 4-5 minutes on a Windows VM (the role waits for servicing to be
-idle), `sfc` 2-4, a chain of `lock` actions 5-10, `tests/lock.yaml` about 40. A foreground
-Bash is cut at 10 minutes and takes the run with it: chains go in the background.
+idle), `sfc` 2-4, a chain of `lock` actions 5-10, `tests/lock.yaml` about 40, `wu-run`
+from `baseline` 50-60 (two restarts). A foreground Bash is cut at 10 minutes and takes
+the run with it: chains go in the background; a backgrounded watcher needs `timeout`
+past 30 minutes.
+
+A `run_powershell` loop in the background (a watcher on the host) keeps running on the
+host when its local process is killed: stop it there too (`Stop-Process` on its
+`powershell.exe`). From a network logon the WUA COM objects (`Microsoft.Update.*`) are
+denied: use a SYSTEM scheduled task, or read the System events of
+`Microsoft-Windows-WindowsUpdateClient` (43 install started, 44 download started, 19/20
+installed/failed).
 
 ## Variables and secrets
 
