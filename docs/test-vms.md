@@ -278,6 +278,10 @@ when the evaluation period expires.
   (`Connection timed out during banner exchange`), so nothing over SSH works. Shut the
   Windows VMs down first; if the DC is already off, start it again, or log on with
   `tools/vm/vmgui.py` and run `Stop-Computer -Force` in a PowerShell window.
+- **SSH unreachable, VM running**: diagnose and act from the console as `maint`
+  (`tools/vm/vmgui.py`, Win+R, `powershell -NoExit -Command "..."`, read the screenshot)
+  before any `virsh destroy`. Procedure: skill `win-edulab-vm-gui`, **A VM that SSH
+  cannot reach**.
 - **Right after a start** SSH may answer, then drop for a minute (`Connection timed
   out`, `#< CLIXML`): wait and run again.
 - **After a revert** the guest clock may be an hour behind (compare durations, not host

@@ -120,6 +120,11 @@ ansible-playbook tests/virsh.yaml -e '{"vm":["win_managed"],"cmd":"start"}'
 - A shut-off `baseline` leaves the VM off after the revert; tests then wake it with
   `playbooks/wol.yaml` (needs the `virsh_wakeonlan` listener, see `docs/test-vms.md`).
 - After a revert `openssh-harden` must run again before key-based SSH works.
+- Shutting down: a Windows VM often ignores ACPI `shutdown` on the lock screen; over SSH
+  `shutdown.exe /s /f /t 3` is immediate. After a domain test shut the Windows VMs down
+  **before the DC**: the DC is their only DNS server, and without it `sshd` sends no
+  banner. A VM that SSH cannot reach is handled from its console: skill
+  `win-edulab-vm-gui`, **A VM that SSH cannot reach**.
 
 ## Snapshots
 
