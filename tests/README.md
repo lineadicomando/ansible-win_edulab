@@ -1,159 +1,110 @@
 # Tests
 
-This directory contains playbooks for testing roles and configurations.
-Site-specific playbooks (real AD users, lab-specific configurations) do not
-belong here — they go in `local/` (gitignored). The fictitious test accounts
-created by `samba_dc_users.yaml` are part of the test environment and stay here.
+Tests, fixtures and VM tools for the `school` test VMs. Site-specific playbooks go in
+`local/` (gitignored); the fictitious domain test accounts belong here. The tests of
+win_workman roles that need a real Windows live here too; a single package's lifecycle
+(`info`, `download`, `copy`, `on`, `is_present`, `off`) is run task by task, not as a
+playbook.
 
-## Structure
+A test asserts every step: a green run is a passing test.
 
-Three kinds of files live here. A test (most of them) reverts its VMs to `baseline`,
-wakes them, runs, and asserts every step: a green run is a passing test.
-
-**Tools** — drive and build the VMs, assert nothing:
+## Tools (assert nothing)
 
 | File | What it does |
 |---|---|
-| `virsh.yaml` | VM management via virsh: `snapshot-revert`, `start`, `shutdown`, `reboot`, `reset` |
-| `vm_build_windows.yaml` | Builds a Windows test VM from scratch, unattended, up to its `baseline` |
-| `vm_build_dc.yaml` | Builds the Debian VM of the DC from scratch, preseeded, up to its `baseline` |
-| `vm_build/` | Answer file, first-logon script and preseed templates of the two above |
+| `virsh.yaml` | `-e vm=<host|list> -e cmd=` `snapshot-revert` (with `snapshot=`), `start`, `shutdown`, `reboot`, `reset` |
+| `vm_build_windows.yaml` | Windows 11 test VM from scratch, unattended, to `baseline` (`-e vm=`, `rebuild=true`) |
+| `vm_build_dc.yaml` | Debian VM of the DC from scratch, preseeded, to `baseline` |
+| `vm_build/` | `autounattend.xml.j2`, `setup.ps1.j2` (first logon), `preseed.cfg.j2` |
 
-**Fixtures** — the test domain, built on the VMs for the tests that need one:
+Building the VMs: [`docs/test-vms.md`](../docs/test-vms.md).
+
+## Fixtures (the test domain)
 
 | File | What it does |
 |---|---|
-| `requirements.yaml` | Collections needed by the domain tests only (`lineadicomando.samba_dc`) |
-| `samba_dc.yaml` | The whole environment: baseline revert, Samba AD DC, test users, domain join of the Windows hosts (`-e domain_hosts=teacher` for one) |
-| `samba_dc_build.yaml` | The Samba AD DC alone, from its baseline |
-| `samba_dc_provision.yaml` | The `samba_dc_build` role on the DC (imported by the two above) |
-| `samba_dc_users.yaml` | Domain test users and groups (imported by `samba_dc.yaml` and `samba_share.yaml`) |
+| `requirements.yaml` | `lineadicomando.samba_dc`, for the domain tests only |
+| `samba_dc.yaml` | Reverts DC and `domain_hosts` (default `win_managed`), builds the DC, users, domain join |
+| `samba_dc_build.yaml` | The DC alone, from its baseline |
+| `samba_dc_provision.yaml` | `samba_dc_build` role on the DC (imported by the two above) |
+| `samba_dc_users.yaml` | Test users (imported by `samba_dc.yaml`, `samba_share.yaml`; runs alone on a DC that is up) |
 
-**Tests**:
+## Tests
 
-| File | What it tests | VMs |
+Host variable: `vm_host` unless noted; default host in brackets.
+
+| File | What it tests | Hosts |
 |---|---|---|
-| `wf_step/` | `ghost.yaml`, `run_step.yaml`: plays included by `wf_step.yaml` | — |
-| `wf_step.yaml` | The shared body of the playbooks as workflow steps: hosts that do not answer, hosts that fail, `wf_tolerant`, what is passed on; `maint_lock`, `maint_unlock` and `wf_report` on top of it | one Windows |
-| `deploy.yaml` | A deployment playbook (`-e pb=veyon`, `seb_classroom`, `lab_coding`, `lab_cad`) installs what it lists | `win_managed`, or `-e test_hosts=` |
-| `lock.yaml` | `lock`: on/off give back notice, last username setting, logon right and user list (logon screen restarted); repeated calls, fallback users, reset; about 40 minutes | one Windows |
-| `web_lock.yaml` | `web_lock`: Internet cut by address and by name, lab network and DNS kept, allowed address, names refused, firewall profiles given back | one Windows |
-| `vlc_history.yaml` | `vlc-rm-history` removes only VLC's recent media, Recent shortcuts and jump list in two profiles, idempotent; `vlc-history-off/on` write `vlcrc`, Default profile included | one Windows |
-| `autoshutdown.yaml` | `autoshutdown`: schedule forms, validation, off; the task fires daily and weekly, and not on other days | one to three Windows |
-| `w32time.yaml` | `w32time`: Windows defaults, NTP servers in client mode, idempotence, resync of +1 h, +2 days and -1 day, sync at service start, refusals, `off`; with `-e w32time_test=domain`, on a domain already up: domain hierarchy, `ntp` override, resync from the DC, policy, a DC without NTP (`w32time_shift.yaml` is its include) | one Windows; DC for `domain` |
-| `shutdown_wait.yaml` | `shutdown` waits for the host to go offline, fails on a cancelled shutdown, returns at once with `win_workman_shutdown_wait=false` or `shutdown-no_wait`; every action skips a host already off without an error; no revert | one Windows |
-| `shutdown_off.yaml` | `shutdown.yaml` and `win_wm.yaml` with only `shutdown` tasks count a host that does not answer as done, with no failure; a mixed `todo` still fails it; no revert | one Windows |
-| `shutdown_if_nouser.yaml` | `shutdown-if-nouser`: stays on with an Active or Disconnected session, shuts down without | one Windows |
-| `usr_zed.yaml` | Per-user deferred install (`usr` action) with domain users, on `zed`; builds the domain first | DC, one Windows |
-| `samba_share.yaml` | Shared folders: SMB access per user, drive mapping at logon, revoke, delete; on a domain that is already up | DC, one Windows |
+| `wf_step.yaml` | `playbooks/tasks/wf_step.yaml`: unanswered and failing hosts, `wf_tolerant`, what is passed on, a host lost half-way; `maint_lock`, `maint_unlock`, `wf_report` on top. Includes `wf_step/run_step.yaml` (one step as its own `ansible-playbook`, read through the `ansible.posix.json` callback) and `wf_step/ghost.yaml` (hosts `ghost`, never answers, and `lost`) | [teacher] |
+| `deploy.yaml` | `-e pb=` `veyon` (default), `seb_classroom`, `lab_coding`, `lab_cad` (long): what the playbook lists is installed | `test_hosts` [win_managed] |
+| `lock.yaml` | `lock` on/off, repeated calls, fallback users, `lock-reset`; about 40 min | [teacher] |
+| `web_lock.yaml` | `web_lock`: Internet cut by address and name, lab network and DNS kept, allowed address, refusals, firewall given back | [student01] |
+| `vlc_history.yaml` | `vlc-rm-history` (two profiles, idempotent), `vlc-history-off/on` (`vlcrc`, Default profile) | [student01] |
+| `autoshutdown.yaml` | `autoshutdown`: validation, schedules, off; fires daily/weekly, not on other days (one scenario per host, three cover all) | `test_hosts` [teacher] |
+| `w32time.yaml` | `w32time` on a workgroup host; `-e w32time_test=domain` on a joined host: hierarchy, `ntp` override, policy, `dc_no_ntp`, `dc_not_found`, `secure_channel`. Includes `w32time_shift.yaml` | `test_host` [teacher]; DC for `domain` |
+| `shutdown_wait.yaml` | `shutdown` waits for offline, fails when cancelled, `no_wait`; every action skips a host already off | [teacher] |
+| `shutdown_off.yaml` | `shutdown.yaml` and shutdown-only `win_wm.yaml` count an off host as done (`wf_off_is_done`); a mixed `todo` fails it | [teacher] + ghost |
+| `shutdown_if_nouser.yaml` | `shutdown-if-nouser`: stays on with an Active or Disconnected session | [teacher] |
+| `usr_zed.yaml` | per-user deferred install (`usr`) on `zed` with domain users; runs `samba_dc.yaml` for its host first | DC + [teacher] |
+| `samba_share.yaml` | shared folders: SMB rights, drive mapping at logon, revoke, delete | DC + [teacher] |
 
-The roles under test belong to the `lineadicomando.win_workman` collection, which
-has no VMs of its own: its tests that need a real Windows are here. The lifecycle
-of a single package (`info`, `download`, `copy`, `on`, `is_present`, `off`) is not a
-playbook of this directory: it is run task by task when the package is added or
-updated.
+Every test reverts its VMs to `baseline` (`virsh.yaml`), wakes them (`playbooks/wol.yaml`
+via `virsh_wakeonlan`: [`docs/test-vms.md`](../docs/test-vms.md#wake-on-lan-for-libvirt-domains))
+and, except `w32time` and the domain tests, runs `openssh-harden` first. Exceptions that revert
+nothing: `shutdown_wait`, `shutdown_off`, `samba_share`, `samba_dc_users` alone,
+`w32time -e w32time_test=domain` (they run on what `samba_dc.yaml` or `usr_zed.yaml`
+left); `usr_zed` reverts through `samba_dc.yaml`.
 
-`tests/wf_step.yaml` reads the outcome of each step from the `ansible.posix.json`
-callback: the `ansible.posix` collection ships with the `ansible` package, and is
-otherwise installed with `ansible-galaxy collection install ansible.posix`.
+## Running
+
+```bash
+ansible-playbook tests/<name>.yaml                  # inventory school by default
+ansible-playbook tests/lock.yaml -e vm_host=student01
+ansible-playbook tests/autoshutdown.yaml -e test_hosts=teacher,student01
+ansible-playbook tests/deploy.yaml -e pb=lab_coding -e test_hosts=teacher
+ansible-playbook tests/samba_dc.yaml -e domain_hosts=teacher && ansible-playbook tests/samba_share.yaml
+# prepare a VM without a test
+ansible-playbook tests/virsh.yaml -e vm=teacher -e cmd=snapshot-revert -e snapshot=baseline
+ansible-playbook playbooks/wol.yaml -e target_hosts=teacher
+```
+
+A Windows VM takes 4 GiB, the DC 2 GiB: check free memory first and name fewer hosts.
+Without VMs: `ansible-lint` (includes the syntax check) and
+`tools/check_task_names.py playbooks tests`, both run in CI. `wf_step.yaml` needs
+`ansible.posix` (shipped with the `ansible` package).
 
 ## Test environment
 
-The test VMs (`teacher`, `student01`: Windows 11; `dc01`: Debian, the Samba DC) are
-hosts of `inventories/school`, each naming its libvirt domain in `libvirt_domain`;
-`win_managed`, `lab_cad` and `lab_coding` expand to the two Windows hosts. Host
-packages, addresses, builds, the `baseline` snapshot and licensing:
-[`docs/test-vms.md`](../docs/test-vms.md). Linux control node only (not WSL2).
-
-Besides SSH, every VM is driven through its console with `tools/vm/vmgui.py`
-(screenshots, keys, mouse, graphical logon): the way to check what a role leaves on the
-desktop or in a user's session, and to try things interactively. Both are ordinary test
-channels; see [`docs/test-vms.md`](../docs/test-vms.md), **Two channels**.
+Hosts of `inventories/school`, each naming its libvirt domain in `libvirt_domain`:
+`teacher`, `student01` (Windows 11; `win_managed`, `lab_cad`, `lab_coding`), `dc01`
+(Debian, Samba DC). Linux control node only. Besides SSH, each VM is driven through its
+console with `tools/vm/vmgui.py` (screenshots, keys, mouse, graphical logon).
+Addresses, builds, `baseline`, licensing, the two channels: [`docs/test-vms.md`](../docs/test-vms.md).
 
 ## The test domain controller
 
-win_edulab works with any AD domain and does not build one. The domain of the test
-VMs is a Samba AD DC built by the `lineadicomando.samba_dc` collection of
-cockpit-samba-dc, which the project's `requirements.yaml` does not install. The
-domain tests (`samba_dc*.yaml`, `samba_share.yaml`, `usr_zed.yaml`) need it:
+win_edulab works with any AD domain and builds none. The test domain is a Samba AD DC
+built by `lineadicomando.samba_dc` (cockpit-samba-dc), not installed by the project's
+`requirements.yaml`. The domain tests (`samba_dc*.yaml`, `samba_share.yaml`,
+`usr_zed.yaml`) need it, or stop with `the role 'lineadicomando.samba_dc.samba_dc_build'
+was not found`:
 
 ```bash
 ansible-galaxy collection install -r tests/requirements.yaml -p .
 ```
 
-Without it they stop before running anything, with
-`the role 'lineadicomando.samba_dc.samba_dc_build' was not found`.
+The domain is described by `win_workman_domain_*` in `group_vars/all`, as on a site; the
+DC's `samba_dc_build_*` in `group_vars/samba_dc` follow from them.
+`test_domain_netbios` (`group_vars/all/test_vms.yaml`) is the `DOMAIN\user` prefix the
+tests use.
 
-The domain is described by `win_workman_domain_*` in `group_vars/all`, as on a real
-site; the DC's own `samba_dc_build_*` variables are in `group_vars/samba_dc` and
-follow from them. `test_domain_netbios` (`group_vars/all/test_vms.yaml`) is the
-NetBIOS name, used by the tests on the PCs as the `DOMAIN\user` prefix.
-
-## Domain test users
-
-`samba_dc_users.yaml` creates these accounts on the DC, with the lab password
-from the vault (`ansible_vault_password`). `samba_dc.yaml` imports it right
-after building the DC, and `samba_share.yaml` before using them; it also runs on
-its own against a DC that is already up, without reverting anything:
-
-```bash
-ansible-playbook tests/samba_dc_users.yaml
-```
+Users created by `samba_dc_users.yaml`, password `ansible_vault_password` of the vault,
+set on creation only (idempotent):
 
 | Account | Group |
 |---|---|
 | `student-alice`, `student-bob` | `Students` |
 | `teacher-carol` | `Teachers` |
 
-User names carry dashes on purpose: win_workman task strings split on `-`, and
-the per-user install (`<role>-usr-<verb>-<targets>`) must keep them intact. The
-playbook is idempotent; an existing account keeps its password, which is set on
-creation only.
-
-## How tests work
-
-Most tests start the same way, embedded, so no manual preparation is needed:
-
-1. Revert the VMs to the `baseline` snapshot via `virsh.yaml`
-2. Wake them via `playbooks/wol.yaml` (through `virsh_wakeonlan`, see
-   [`docs/test-vms.md`](../docs/test-vms.md#wake-on-lan-for-libvirt-domains))
-3. Run the steps under test, each followed by its assert (`openssh-harden` first in
-   those that drive a PC over SSH for long: `deploy`, `lock`, `web_lock`, `wf_step`, …)
-
-Revert nothing, on purpose: `shutdown_wait.yaml`, `shutdown_off.yaml`; `samba_share.yaml`,
-`samba_dc_users.yaml` alone and `w32time.yaml -e w32time_test=domain`, which run on the
-domain `samba_dc.yaml` or `usr_zed.yaml` left. `usr_zed.yaml` reverts through
-`samba_dc.yaml`, which it imports.
-
-To prepare a VM without running a test:
-
-```bash
-ansible-playbook tests/virsh.yaml -e vm=teacher -e cmd=snapshot-revert -e snapshot=baseline
-ansible-playbook playbooks/wol.yaml -e target_hosts=teacher
-```
-
-## Running tests
-
-```bash
-# From the project root (default inventory is inventories/school/hosts.yaml)
-ansible-playbook tests/<test-playbook>.yaml
-```
-
-A Windows VM takes 4 GiB and the DC 2 GiB: check the free memory of the host first,
-and name fewer hosts when they do not all fit.
-
-```bash
-ansible-playbook tests/wf_step.yaml                              # teacher
-ansible-playbook tests/lock.yaml -e vm_host=student01
-ansible-playbook tests/web_lock.yaml                             # student01
-ansible-playbook tests/vlc_history.yaml                          # student01
-ansible-playbook tests/autoshutdown.yaml -e test_hosts=teacher,student01
-ansible-playbook tests/deploy.yaml -e pb=veyon                   # teacher and student01
-ansible-playbook tests/deploy.yaml -e pb=lab_coding -e test_hosts=teacher
-ansible-playbook tests/usr_zed.yaml                              # DC and teacher
-ansible-playbook tests/samba_dc.yaml -e domain_hosts=teacher && ansible-playbook tests/samba_share.yaml
-```
-
-Without VMs, the playbooks are checked with `ansible-lint` from the project root,
-which also runs their syntax check, and `tools/check_task_names.py playbooks tests`
-(both run in CI).
+Names carry dashes on purpose: task strings split on `-`, and the per-user install
+(`<role>-usr-<verb>-<targets>`) must keep them intact.

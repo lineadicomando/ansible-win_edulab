@@ -1,25 +1,14 @@
-# Architecture and Project Structure
+# Architecture and project structure
 
-The **ansible-win_edulab** project manages a didactic computer lab consisting of Windows 11 workstations, optionally joined to an Active Directory domain served by a DC this project does not manage.
-
-Everything runs from a **Linux control node** — Ansible, the MCP servers, and the
-QEMU/KVM test VMs that the playbooks in `tests/` revert and start through
-`virsh`. A Windows control node under WSL2 is supported for compatibility, with
-the test environment unavailable; see
-[Installation](installation.md#preparing-the-control-node).
-
-## Architecture
-
-The automation is based on Ansible and one dedicated collection:
+Inventory, playbooks and an MCP server for Windows 11 lab PCs, run from a Linux control
+node (WSL2 only for compatibility, without the test VMs: [installation](installation.md#preparing-the-control-node)).
 
 ```
-ansible-win_edulab                       ← this project (inventory + playbooks + MCP server)
-    requires ↓
-    lineadicomando.win_workman           ← Windows software & system management (+ MCP server)
-
-tests/ only (tests/requirements.yaml) ↓
-    lineadicomando.samba_dc              ← builds the Samba 4 AD DC of the test VMs
-                                           (cockpit-samba-dc)
+ansible-win_edulab                  ← this project (inventory, playbooks, MCP server win-edulab)
+    requires (requirements.yaml, pinned tag)
+    lineadicomando.win_workman      ← the Windows roles (+ MCP server win-workman)
+tests/ only (tests/requirements.yaml)
+    lineadicomando.samba_dc         ← builds the Samba AD DC of the test VMs (cockpit-samba-dc)
 ```
 
 ## Design decisions
@@ -33,67 +22,48 @@ Settled on evidence; reopen them only with new evidence.
   `wim-repair` waits for idle servicing and is time-bounded; `restart` waits for
   automatic repair, DISM and sfc.
 - **No pause option in `wu-run`.** `win_workman_wu_unpause` lifts a pause; pausing
-  again is a separate step of the workflow.
+  again is a separate workflow step (`wu_pause.yaml`).
 - **cockpit-fleet steps stay `linear`.** `playbooks/tasks/wf_step.yaml` aggregates its
-  report with `run_once`; a tolerant step clears the hosts lost midway.
-- **One `runlog.py` for both MCP servers.** `mcp/runlog.py` here and in the collection
-  are byte-identical: change one, copy it to the other in the same session.
-- **Public repositories.** No site, lab, host, domain, network or account name in
-  tracked files or commit messages (`CLAUDE.md` §1).
+  report with `run_once`, and a tolerant step clears the hosts lost midway with
+  `clear_host_errors` + `end_play`.
+- **One `runlog.py` for both MCP servers**: byte-identical here and in the collection
+  (`CLAUDE.md` §5).
 
-## Project Structure
-
-The organization of files and folders within the project is as follows:
+## Layout
 
 ```
 .
-├── ansible.cfg                         # Ansible configuration (default inventory: school)
-├── requirements.yaml                   # Collection dependencies (git source)
-├── .ansible-lint                       # Linting configuration
-├── .gitea/workflows/, .github/workflows/  # CI: lint (cmdln runs it; GitHub is the mirror)
-├── .mcp.json.example                   # MCP server config template (copy to .mcp.json)
-├── CLAUDE.md                           # Directives for the Claude Code agent
-├── .claude/
-│   ├── settings.json
-│   └── skills/                         # Claude Code skills
-├── .fleet/skills/                      # Skills for the assistant of cockpit-fleet
+├── ansible.cfg                  # collections_path = ., default inventory school, vault password file
+├── .ansible-vault-pass.txt      # vault password (gitignored)
+├── requirements.yaml            # win_workman, git tag
+├── .ansible-lint
+├── .gitea/workflows/lint.yml    # CI: ansible-lint + tools/check_task_names.py
+├── .github/workflows/lint.yml   #   same, on the GitHub mirror
+├── .mcp.json.example            # copy to .mcp.json
+├── CLAUDE.md
+├── .claude/settings.json, .claude/skills/   # Claude Code skills (docs/claude_code.md)
+├── .fleet/skills/               # skills for the cockpit-fleet assistant
 ├── inventories/
-│   └── school/                         # Reference inventory (other inventories are gitignored)
-│       ├── hosts.yaml                  # Lab host inventory
-│       ├── group_vars/
-│       │   ├── all/
-│       │   │   ├── vars.yaml           # Global variables, lab network and DC parameters
-│       │   │   ├── test_vms.yaml       # Sizes, network, locale of the test VMs
-│       │   │   ├── vault.yaml          # Encrypted secrets (gitignored)
-│       │   │   └── vault.yaml.example  # Template for vault.yaml
-│       │   ├── teachers/vars.yaml      # Veyon master flag and lab groups
-│       │   ├── students/vars.yaml      # Veyon client flag
-│       │   ├── win_managed/vars.yaml   # SSH/PowerShell connection settings
-│       │   └── samba_dc/vars.yaml      # The test DC (Debian, Samba AD)
-│       └── host_vars/dc01.yaml
-├── playbooks/                          # Shared, reusable playbooks (docs/playbooks.md)
-├── local/                              # One-off playbooks and workstation files (gitignored)
-├── mcp/
-│   ├── server.py                       # MCP server entry point
-│   ├── ansible_runner.py               # ansible-playbook subprocess wrapper
-│   ├── adhoc.py                        # One-off PowerShell runs
-│   ├── runlog.py                       # Run logs and background waiting
-│   ├── preflight.py                    # Configuration checks before a run
-│   ├── inventory.py                    # hosts.yaml parser
-│   ├── pyproject.toml                  # Python dependencies
-│   └── requirements.txt
-├── bin/
-│   └── wmlog                           # Follow a background MCP run
-├── logs/                               # MCP run logs (gitignored)
-├── tools/                              # vm/vmgui.py (test VM desktop), win_usb.sh (ISO to UEFI USB stick),
-│                                       # check_task_names.py (+ task_names_allowed.txt, run by CI)
-├── tests/                              # Test playbooks and VM lifecycle utilities (see tests/README.md)
-├── docs/                               # Project documentation
-│   ├── mcp.md                          # MCP server full documentation
-│   ├── installation.md                 # Setup and requirements
-│   ├── test-vms.md                     # Building the QEMU/KVM test VMs (and their licensing)
-│   ├── playbooks.md                    # Available playbooks
-│   ├── architecture.md                 # Project structure and layout
-│   └── claude_code.md                  # Claude Code integration details
-└── ansible_collections/                # Populated by ansible-galaxy (gitignored)
+│   └── school/                  # reference inventory and test VMs; other inventories gitignored
+│       ├── hosts.yaml
+│       ├── host_vars/dc01.yaml
+│       └── group_vars/
+│           ├── all/vars.yaml            # connection account, SSH keys, storage, domain, browser defaults
+│           ├── all/test_vms.yaml        # test VM sizes, network, locale, test_domain_netbios
+│           ├── all/vault.yaml(.example) # secrets (vault.yaml gitignored)
+│           ├── teachers/vars.yaml       # Veyon master, labs
+│           ├── students/vars.yaml       # Veyon agent
+│           ├── win_managed/vars.yaml    # ssh + PowerShell connection
+│           └── samba_dc/vars.yaml       # the test DC
+├── playbooks/                   # steps and tasks/wf_step.yaml (docs/playbooks.md)
+├── tests/                       # tests, fixtures, VM tools (tests/README.md)
+├── local/                       # one-off playbooks, workstation files (gitignored)
+├── mcp/                         # server.py, ansible_runner.py, adhoc.py, runlog.py,
+│                                # preflight.py, inventory.py, pyproject.toml, requirements.txt (docs/mcp.md)
+├── bin/wmlog                    # follow a background MCP run
+├── logs/                        # MCP run logs (gitignored)
+├── tools/                       # vm/vmgui.py (VM console), win_usb.sh (ISO to UEFI stick),
+│                                # check_task_names.py + task_names_allowed.txt (CI)
+├── docs/                        # see README.md; archive/ for history
+└── ansible_collections/         # ansible-galaxy installs (gitignored)
 ```

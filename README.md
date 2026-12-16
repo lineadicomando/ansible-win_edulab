@@ -1,52 +1,31 @@
 # EduLab Management
 
-Ansible project for managing the Windows 11 workstations of didactic computer
-labs, optionally joined to an Active Directory domain (the Samba 4 DC of the test
-environment comes from cockpit-samba-dc). Its playbooks are steps that
-[cockpit-fleet](https://github.com/lineadicomando/cockpit-fleet) runs as job
-templates and workflows; they run the same from the command line.
+Ansible project for the Windows 11 workstations of school computer labs, optionally
+joined to an Active Directory domain. Its playbooks are steps that
+[cockpit-fleet](https://github.com/lineadicomando/cockpit-fleet) runs as job templates
+and workflows; they run the same from the command line. The roles come from the
+collection [`lineadicomando.win_workman`](https://github.com/lineadicomando/ansible-collection-win_workman).
 
-The control node is a **Linux** machine (Debian, Fedora, or an equivalent
-current distribution), preferably with **QEMU/KVM** available for the test VMs
-used by the playbooks in `tests/`. Running the control node on Windows through
-WSL2 is documented as a compatibility option, not as the reference setup.
+The control node is **Linux** (Debian, Fedora or equivalent), preferably with
+**QEMU/KVM** for the test VMs; WSL2 on Windows is a compatibility option. Two **MCP
+servers** and a set of **Claude Code skills** expose the project to Claude Code for
+development and testing.
 
-Two **MCP servers** (Model Context Protocol) expose the project to Claude Code
-for development and testing. A set of **Claude Code skills** embedded in the project assists in
-writing playbooks, roles, and configurations following project conventions —
-both are first-class features of the project alongside the Ansible automation.
-
-> **Status:** This project is in early development and currently has a
-> demonstrative scope. Production use requires substantial adaptation and
-> customization to match the specific infrastructure, security policies, and
-> operational requirements of each environment.
-
----
+> **Status:** early development, demonstrative scope. Production use requires adapting it
+> to each environment's infrastructure, security policies and operations.
 
 ## Documentation
 
-The complete documentation for the project is divided into thematic sections in the `docs/` folder:
-
-- **[Installation and Initial Setup](docs/installation.md)**
-  Requirements, Linux control node preparation (plus the WSL2 fallback), Windows 11 Pro
-  host preparation, and Getting Started instructions for the lab setup.
-- **[Test VMs (QEMU/KVM)](docs/test-vms.md)**
-  How to build the Windows and Debian test VMs, with the download links and the
-  licensing terms that apply to the Windows evaluation images; testing on them through
-  SSH and through the console (`tools/vm/vmgui.py`).
-- **[Tests](tests/README.md)**
-  The test playbooks, what each asserts and how to run them.
-- **[Available Playbooks](docs/playbooks.md)**
-  Details, default targets, and usage examples for all available playbooks.
-- **[Architecture and Project Structure](docs/architecture.md)**
-  Architecture diagram and full directory tree layout.
-- **[MCP and Claude Code Integration](docs/claude_code.md)**
-  List of Claude Code skills, the skills for the assistant of cockpit-fleet
-  (`.fleet/skills/`) and an overview of the integrated MCP servers.
-- **[MCP Server Documentation](docs/mcp.md)**
-  Comprehensive technical manual for installing, configuring, and using the tools provided by the MCP servers.
-
----
+| Document | Content |
+|---|---|
+| [docs/installation.md](docs/installation.md) | Requirements, control node (and WSL2), Windows 11 Pro hosts, getting started |
+| [docs/playbooks.md](docs/playbooks.md) | Playbook catalogue, `wf_*` workflow variables, cockpit-fleet workflows |
+| [docs/architecture.md](docs/architecture.md) | Dependencies, design decisions, directory layout |
+| [docs/test-vms.md](docs/test-vms.md) | Building the test VMs, licensing of the Windows evaluation, SSH and console channels |
+| [tests/README.md](tests/README.md) | Test playbooks, fixtures, how to run them |
+| [docs/claude_code.md](docs/claude_code.md) | Claude Code skills, cockpit-fleet assistant skills (`.fleet/skills/`), MCP overview |
+| [docs/mcp.md](docs/mcp.md) | MCP servers: setup, tools, logs |
+| [docs/archive/](docs/archive/) | History and rationale not needed day to day |
 
 ## Author
 

@@ -5,90 +5,67 @@ description: Use when testing or developing on a test VM through its console, an
 
 # Testing on a test VM through its console
 
-Every test VM has two working channels, and both are ordinary ways to test and develop:
+Two ordinary channels (`docs/test-vms.md`, **Two channels**): SSH for automation and
+assertions (no desktop), the console for what SSH cannot reach: desktop and logon
+screen, a user's interactive session (HKCU, per-user installs, logon scripts and
+policies), windows and dialogs, any VM state (firmware, Setup, reboot, SSH down).
+Combine them: apply with `run_tasks`, then log on and look. A test is complete when its
+effect is verified where it shows. Lifecycle and resources: skill `win-edulab-test-vms`.
+Which passwords may be typed: `CLAUDE.local.md`.
 
-- **SSH** (`run_tasks`, `run_powershell`, Ansible): automation and assertions; runs as the
-  inventory account in a network logon, with no desktop.
-- **The console** (`tools/vm/vmgui.py`): screen, keyboard and mouse, as a person at the
-  PC. It reaches what SSH cannot: the desktop and the logon screen, a user's interactive
-  session (HKCU, per-user installs, logon scripts, policies applied at logon), windows and
-  dialogs, and the VM in any state (firmware, Setup, reboot, SSH stopped).
-
-Pick the channel the check needs, and combine them: apply with `run_tasks`, then log on
-and look; read a value over SSH, then see what the user sees. A test is complete when its
-effect has been verified where it shows. VM lifecycle and resources: skill
-`win-edulab-test-vms`. Permissions for typing passwords: `CLAUDE.local.md`.
-
-## What it is for
-
-- **The effect of a role as users meet it**: wallpaper, lock screen and logon banner,
-  display scale, shortcuts on the desktop and in Start, an application that starts and
-  shows the right language or settings, Veyon, Galène, SEB windows, a web page blocked or
-  allowed.
-- **Tests as a student or teacher**: log on as `SCHOOL\student-alice` or
-  `SCHOOL\teacher-carol` and use the PC: per-user installs at logon (`usr`), profile
-  settings, restrictions, file shares.
-- **Development**: try a command or a script in a real desktop session before putting it
-  in a role; inspect the registry, event logs, files and processes of a session; watch an
-  installer or a scheduled task run.
-- **States SSH cannot serve**: Windows Setup and OOBE, the logon screen, reboots, a VM
-  whose SSH is down or stuck (below).
-
-Over SSH, values are read more cheaply and asserted in a playbook; keep regression tests
-there. Each screenshot costs tokens and waits are estimates: few, named steps.
+Uses: what users meet (wallpaper, lock screen, banner, display scale, shortcuts in
+desktop and Start, an app's language and first-run dialogs, Veyon, Galène, SEB, web
+pages blocked or allowed); logons as `SCHOOL\student-alice` / `SCHOOL\teacher-carol`;
+trying a command in a real session before putting it in a role. Keep regression checks
+over SSH: each screenshot costs tokens, so few named steps.
 
 ## Commands
 
 ```bash
-tools/vm/vmgui.py teacher shot login          # /tmp/vmgui/<domain>/login.png 1280x800
-tools/vm/vmgui.py teacher click 640 400       # pixels of the last screenshot
-tools/vm/vmgui.py teacher click 640 400 --right
-tools/vm/vmgui.py teacher click 640 400 --double
+tools/vm/vmgui.py teacher shot login          # /tmp/vmgui/<domain>/login.png, prints path and WxH
+tools/vm/vmgui.py teacher click 640 400       # pixels of the last screenshot; --right, --double
 tools/vm/vmgui.py teacher move 640 400        # mouse only; wakes a blank screen
 tools/vm/vmgui.py teacher scroll 3            # wheel down; -3 up
 tools/vm/vmgui.py teacher key KEY_LEFTMETA KEY_R
 tools/vm/vmgui.py teacher type 'notepad' --enter
 tools/vm/vmgui.py teacher vault ansible_vault_password --enter
+tools/vm/vmgui.py teacher secret /path/.env KEY --enter
 ```
 
-- `<vm>`: inventory host or libvirt domain. `--inventory` selects another inventory:
-  a name under `inventories/` or the path of another project's inventory.
-- `secret FILE KEY` types a value from a `KEY=VALUE` file (a project's `.env`), for
-  inventories without a vault. Same rule: only `KEY typed` is printed.
-- `type` uses the guest layout, Italian by default (`--layout us` otherwise); it refuses
-  characters missing from the layout instead of typing something else.
-- `vault VAR` types a top-level variable of `inventories/<inv>/group_vars/all/vault.yaml`
-  and prints only `VAR typed`. Never print, log or echo the value some other way.
-- Key names are Linux input names: `KEY_ENTER`, `KEY_ESC`, `KEY_TAB`, `KEY_LEFTMETA`
-  (Windows key), `KEY_LEFTCTRL KEY_LEFTALT KEY_DELETE`, `KEY_F5`.
+- `<vm>`: inventory host or libvirt domain. `--inventory NAME|PATH` (default `school`):
+  a name under `inventories/` or another project's inventory path.
+- `vault VAR`: a top-level variable of `inventories/<NAME>/group_vars/all/vault.yaml`
+  (needs an inventory *name*). `secret FILE KEY`: a `KEY=VALUE` file. Both print only
+  `<VAR> typed`; never print, log or echo the value another way.
+- `type` uses the guest layout, `--layout it` (default) or `us`; it refuses characters
+  missing from the layout. `--enter` (type, vault, secret) presses Enter after.
+- Keys are Linux input names: `KEY_ENTER`, `KEY_ESC`, `KEY_TAB`, `KEY_LEFTMETA` (Windows
+  key), `KEY_LEFTCTRL KEY_LEFTALT KEY_DELETE`, `KEY_F5`, all pressed as one chord.
+- Env: `LIBVIRT_DEFAULT_URI` (default `qemu:///system`), `VMGUI_DIR` (default
+  `/tmp/vmgui`).
 
 ## Working loop
 
-1. `shot`, then read the PNG with the Read tool. Never click blind.
-2. Act: one click or one key chord.
-3. Wait for the guest (1-3 s for UI, longer for an app start), `shot` again, check the
-   effect before the next action.
-
-Keep screenshots few and named after the step; they stay in `/tmp/vmgui/`.
+1. `shot`, read the PNG with the Read tool. Never click blind.
+2. One click or one key chord.
+3. Wait (1-3 s for UI, longer for an app start), `shot`, check before the next action.
 
 ## Logging on
 
-- The first key only lifts the lock screen, which comes back after a minute or so. Send
-  `KEY_ENTER`, wait 3 s, `shot`, then `vault ... --enter`; typed too early, the password
-  is wrong (and Enter in an empty field shows the same message).
-- Another user: on the logon screen pick "Altro utente" (Other user) or the account tile,
-  type the name with `type` (`SCHOOL\student-alice`), click the password field, then
-  `vault`. On a domain-joined VM the local maintenance account is `.\maint`.
-- A first logon of a user takes about a minute (profile creation); the desktop is ready
-  when the taskbar shows.
-- Log off when done (Start → account → Esci, or `logoff` in a PowerShell window), or the
-  next `run_tasks` that logs users off does it.
+- The first key only lifts the lock screen (it returns after about a minute): `key
+  KEY_ENTER`, wait 3 s, `shot`, then `vault ... --enter`. Typed too early, the password
+  is wrong (Enter in an empty field gives the same message).
+- Another user: "Altro utente" (Other user) or the account tile, `type
+  'SCHOOL\student-alice'`, click the password field, `vault`. On a joined VM the local
+  account is `.\maint`.
+- A first logon takes about a minute (a domain one up to ~5 min); ready when the taskbar
+  shows.
+- Log off when done (Start → account → Esci, or `logoff`), or the next `run_tasks` that
+  logs users off does it.
 
-## Commands in a desktop session
+## PowerShell in a desktop session
 
-PowerShell in the session runs as the logged-on user, with their HKCU and environment:
-what a role leaves for that user, seen from inside. Open it through Win+R and read its
-output on the screenshot:
+Runs as the logged-on user, with their HKCU and environment:
 
 ```bash
 tools/vm/vmgui.py student01 key KEY_LEFTMETA KEY_R
@@ -97,46 +74,43 @@ tools/vm/vmgui.py student01 type "cls; Get-ItemProperty 'HKCU:\Control Panel\Des
 tools/vm/vmgui.py student01 shot step
 ```
 
-- One command line per `type`, then `shot`. A first command can also go on the Win+R
-  line: `powershell -NoExit -Command "..."` (`-NoExit` keeps the window open).
-- Quoting: the shell of the hypervisor sees the text first; wrap it in double quotes
-  when the PowerShell command needs single quotes, and avoid `$` there (or escape it).
-- Keep output on one screen: `ft -a`, `Select-Object -First N`, `Substring(0, 90)` on long
-  messages, `cls` before each command.
-- Elevated work: `maint` is an administrator, but Win+R opens an unelevated window; for
-  machine-wide changes prefer `run_powershell` over SSH, or open Terminal (Admin) from
-  Win+X and click `Sì` on the UAC prompt (take a `shot` first).
-- Settings pages open directly: Win+R `ms-settings:display`, `ms-settings:windowsupdate`,
+- One command line per `type`, then `shot`. Or on the Win+R line: `powershell -NoExit
+  -Command "..."`.
+- Quoting: the host shell sees the text first; use double quotes around PowerShell that
+  needs single quotes, and avoid or escape `$`.
+- One screen of output: `cls` first, `ft -a`, `Select-Object -First N`,
+  `.Substring(0, 90)`.
+- Win+R opens an unelevated window even for `maint`: for machine-wide changes use
+  `run_powershell`, or Win+X → Terminal (Admin) and click `Sì` on UAC (`shot` first).
+- Settings pages: Win+R `ms-settings:display`, `ms-settings:windowsupdate`,
   `ms-settings:appsfeatures`.
 
 ## Practical notes (Windows 11)
 
-- Browser address bar: `key KEY_LEFTCTRL KEY_L`, `type <url>`, then `key KEY_DELETE`
-  before `KEY_ENTER`, or Edge completes the address from history.
-- Coordinates move if a window is not maximised: maximise first (`KEY_LEFTMETA KEY_UP`).
-- A black screenshot usually means the display is off, not a shutdown in progress: send
-  `KEY_LEFTSHIFT` or `move X Y`, and check `virsh domstate <domain>`.
-- After a reboot through Ansible the VM shows the lock screen again; a logged-on session
-  survives only a lock, not a restart.
+- Address bar: `key KEY_LEFTCTRL KEY_L`, `type <url>`, `key KEY_DELETE` before
+  `KEY_ENTER`, or Edge completes from history.
+- Maximise windows first (`KEY_LEFTMETA KEY_UP`) so coordinates stay put.
+- Black screenshot: usually the display is off; send `KEY_LEFTSHIFT` or `move`, check
+  `virsh domstate`. Still black and running after minutes of an ACPI shutdown: see
+  `docs/test-vms.md`, **Known behaviour**.
+- A reboot through Ansible ends the session: log on again.
 
 ## When SSH does not answer
 
-`run_powershell`, `run_tasks` and Ansible all need SSH; the console does not. When they
-fail with `Connection timed out during banner exchange`, `UNREACHABLE`, or a shutdown
-that never happens, continue on the console (`virsh destroy` stays the last resort, asked
-first):
+`run_powershell`, `run_tasks` and Ansible need SSH; the console does not. On `Connection
+timed out during banner exchange`, `UNREACHABLE`, or a shutdown that never happens,
+continue on the console (`virsh destroy` is the last resort, asked first):
 
 1. **Alive?** `virsh domstate`, wake the screen, `shot`. Port open but no banner:
    `timeout 60 bash -c 'exec 3<>/dev/tcp/<ip>/22; head -c 40 <&3'`.
-2. **Log on** as `maint` and open PowerShell as above.
+2. **Log on** as `maint`, open PowerShell as above.
 3. **Ask Windows**:
    - `Get-WinEvent -LogName OpenSSH/Operational -MaxEvents 12 | ft TimeCreated, Message -a -wrap`
-     (connections closed or `ssh_dispatch_run_fatal` without a logon: `sshd` is stuck);
-   - `Get-DnsClientServerAddress -AddressFamily IPv4 | ft -a` (on a joined VM the only DNS
-     is the DC: with the DC off, `sshd` sends no banner);
+     (closed connections or `ssh_dispatch_run_fatal` without a logon: `sshd` stuck);
+   - `Get-DnsClientServerAddress -AddressFamily IPv4 | ft -a` (joined VM whose only DNS,
+     the DC, is off: no banner);
    - `Get-CimInstance Win32_OperatingSystem | select LastBootUpTime`,
      `Get-Process | sort CPU -desc | select -First 8 Name, Id, CPU`.
-4. **Act** from the same window: fix the cause, or `Stop-Computer -Force` /
-   `Restart-Computer -Force` and wait for `terminato`. "Arresta il sistema" from the power
-   button of the logon screen may do nothing on such a VM.
+4. **Act** there: fix the cause, or `Stop-Computer -Force` / `Restart-Computer -Force`,
+   and wait for `terminato`. The logon screen's power button may do nothing here.
 5. **Record** a new cause in `docs/test-vms.md`, **Known behaviour**.

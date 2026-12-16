@@ -3,105 +3,44 @@ name: win-edulab-vault
 description: Use when adding, editing, or troubleshooting Ansible Vault secrets in this project — covers vault file location, password file, naming conventions, and encrypt/decrypt commands
 ---
 
-# Ansible Vault secret management — win-edulab project
+# Ansible Vault — win-edulab
 
-## Conventions
+- One vault per inventory: `inventories/<name>/group_vars/all/vault.yaml` (gitignored;
+  template `vault.yaml.example` beside it, tracked for `school`).
+- Password file `.ansible-vault-pass.txt` at the project root (gitignored), set by
+  `ansible.cfg` `vault_password_file`: no `--vault-password-file` needed.
+- Secrets only in the vault, never in `vars.yaml`.
 
-- All YAML files use the **`.yaml`** extension (never `.yml`)
-- The vault password is stored in `.ansible-vault-pass.txt` (project root — never commit this file)
-- `ansible.cfg` configures it automatically via `vault_password_file = .ansible-vault-pass.txt`
-- Secrets belong **always** in `group_vars/all/vault.yaml`, **never** in `vars.yaml`
+## Variables
 
----
-
-## Vault file location
-
-Each inventory has its own separate vault:
-
-```
-inventories/<lab>/group_vars/all/vault.yaml
-```
-
-Encrypted file header:
-```yaml
-$ANSIBLE_VAULT;1.1;AES256
-...
-```
-
-When decrypted, the file contains:
-```yaml
----
-ansible_vault_password: "<ssh-password>"
-ansible_vault_become_password: "<privilege-escalation-password>"
-```
-
----
-
-## Variable naming convention
-
-| Vault variable | Referenced in vars.yaml as |
-|----------------|---------------------------|
-| `ansible_vault_password` | `ansible_password` |
+| In the vault | Used as |
+|---|---|
+| `ansible_vault_password` | `ansible_password: "{{ ansible_vault_password }}"` (vars.yaml) |
 | `ansible_vault_become_password` | `ansible_become_password` |
+| `ansible_vault_<name>` | any other connection secret, referenced from vars.yaml |
+| `win_workman_domain_admin_password` | defined under its role variable name; only for PCs that join a domain |
 
-Connection secrets use the `ansible_vault_*` prefix and are referenced from `vars.yaml`
-as `{{ ansible_vault_<name> }}`. A role secret (`win_workman_domain_admin_password`) is
-defined in the vault under its role variable name.
-
----
-
-## Useful commands
+## Commands
 
 ```bash
-# View vault contents
-ansible-vault view inventories/school/group_vars/all/vault.yaml
-
-# Edit a vault file
-ansible-vault edit inventories/school/group_vars/all/vault.yaml
-
-# Encrypt a plaintext vault file
-ansible-vault encrypt inventories/<lab>/group_vars/all/vault.yaml
-
-# Temporarily decrypt
-ansible-vault decrypt inventories/<lab>/group_vars/all/vault.yaml
-
-# Re-encrypt after manual edit
-ansible-vault encrypt inventories/<lab>/group_vars/all/vault.yaml
+ansible-vault view    inventories/<name>/group_vars/all/vault.yaml
+ansible-vault edit    inventories/<name>/group_vars/all/vault.yaml
+ansible-vault encrypt inventories/<name>/group_vars/all/vault.yaml   # after cp vault.yaml.example vault.yaml and filling it
+ansible-vault create  inventories/<name>/group_vars/all/vault.yaml   # no example to copy
 ```
 
-`ansible.cfg` already sets `vault_password_file`, so `--vault-password-file` is not needed.
+New inventory: copy the example, fill it, encrypt it. Details: `docs/installation.md`.
 
----
+## Preflight (`mcp/preflight.py`, before `run_playbook`/`run_powershell`)
 
-## Adding a secret to an existing inventory
-
-1. Open the vault: `ansible-vault edit inventories/<lab>/group_vars/all/vault.yaml`
-2. Add the variable with the `ansible_vault_*` prefix:
-   ```yaml
-   ansible_vault_new_variable: "secret-value"
-   ```
-3. Reference it in `group_vars/all/vars.yaml`:
-   ```yaml
-   variable_used_elsewhere: "{{ ansible_vault_new_variable }}"
-   ```
-
----
-
-## Creating the vault for a new inventory
-
-Copy `inventories/<lab>/group_vars/all/vault.yaml.example` to `vault.yaml`, fill it in,
-then `ansible-vault encrypt` it (`mcp/preflight.py` checks it is encrypted); without the
-example, `ansible-vault create`. Variables: those of the example
-(`ansible_vault_password`, `ansible_vault_become_password`), plus
-`win_workman_domain_admin_password` only for PCs that join a domain. Details:
-`docs/installation.md`.
-
----
+Refuses the run when a `vault.yaml.example` has no `vault.yaml` beside it, or when the
+inventory holds a vault-encrypted file and the password file is unset or missing. It
+does **not** check that `vault.yaml` is encrypted or decrypts it.
 
 ## Troubleshooting
 
-| Problem | Likely cause | Solution |
-|---------|-------------|---------|
-| `Decryption failed` | Wrong password or missing `.ansible-vault-pass.txt` | Check that `.ansible-vault-pass.txt` exists and contains the correct password |
-| Empty variable at runtime | `vault.yaml` missing or not encrypted correctly | `ansible-vault view` to inspect the content |
-| `vault.yaml` committed in plaintext | File not encrypted before commit | `ansible-vault encrypt <file>` and review `.gitignore` |
+| Problem | Cause / fix |
+|---|---|
+| `Decryption failed` | wrong or missing `.ansible-vault-pass.txt` |
+| Variable empty or undefined | `vault.yaml` missing or wrong content: `ansible-vault view` |
+| `vault.yaml` left in plaintext | `ansible-vault encrypt` it; never force-add it to git |

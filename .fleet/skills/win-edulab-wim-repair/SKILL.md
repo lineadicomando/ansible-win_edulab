@@ -11,8 +11,8 @@ description: Repairing the component store of Windows (DISM /RestoreHealth) when
 
 DISM takes a component only from a copy of the **very same version**. An image of an
 older build repairs what no cumulative has changed, and fails on the rest. The version
-needed can be **older than the build**: Windows' deep cleanup deletes files of 24H2
-base components (26100.1455–1742) that only the **26100.1742** image repairs; Windows
+needed can be **older than the build**: Windows' deep cleanup has deleted files of 24H2
+base components on some PCs (26100.1455–1742) that only the **26100.1742** image repairs; Windows
 Update does not serve them.
 
 ## The order

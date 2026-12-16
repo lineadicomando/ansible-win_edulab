@@ -1,454 +1,243 @@
-# Available Playbooks
+# Playbooks
 
-Each playbook in `playbooks/` does one thing, so that it can be a step of a
-cockpit-fleet workflow, and runs the same from the command line and through
-the `run_playbook` MCP tool.
-`maintenance.yaml` is the exception: it chains a whole maintenance in one run,
-for the command line and MCP.
+Each playbook in `playbooks/` is one step of a cockpit-fleet workflow and runs the same
+from the command line and through `run_playbook` (MCP). Exceptions: `maintenance.yaml`
+(a whole maintenance in one run, for the command line and MCP), `wf_report.yaml`,
+`uup_wim_build.yaml`, `win_iso_build.yaml`. The header of each playbook lists its survey
+variables with type and default.
 
 ```bash
-ansible-playbook playbooks/<name>.yaml [-i inventories/<lab>/hosts.yaml] [-l <host|group>] [-e target_hosts=<group>]
+ansible-playbook playbooks/<name>.yaml [-i inventories/<lab>/hosts.yaml] [-l <host|group>] [-e target_hosts=<group|host>]
 ```
 
 ## Conventions
 
-**Target.** A playbook runs on `win_managed` (`lab_win` in an inventory that
-still has the old name) unless its `hosts:` names another group (`lab_cad`,
-`lab_coding`, `seb_classroom`). `-e
-target_hosts=<group|host>` replaces it, `-l` narrows it, as does the limit of a
-cockpit-fleet template. Inside a workflow, a step runs on the hosts the step
-before it passed on (`wf_hosts`).
+- **Target**: `wf_hosts` if passed on, else `target_hosts`, else `win_managed` (`lab_win`
+  in an inventory with the old name), unless the play names another default (table
+  below). `-l` or a template limit narrows it.
+- **Shared body**: every step imports `playbooks/tasks/wf_step.yaml` (its header
+  documents every `wf_*` input):
+  1. gate: `wait_for_connection` for `wf_connect_timeout` s (30); a host that does not
+     answer is set aside as unreachable;
+  2. the win_workman tasks in a block; the rescue records a failing host, the others
+     carry on;
+  3. `set_stats` (`per_host: false`, `run_once`) passes on the outcome;
+  4. without `wf_tolerant`, hosts that did not complete fail at the end (a run by hand
+     fails as usual).
+- **`wf_tolerant: true`**: the step succeeds even with hosts failed or off. Set it in the
+  workflow's own extra variables (cockpit-fleet after 0.4.0) or a variable set it takes, never on job templates
+  (run alone they would pass with hosts failed), and end the workflow with
+  `wf_report.yaml`.
+- **`wf_off_is_done`**: a host that misses the gate has done the step: it stays in
+  `wf_hosts`, not `wf_unreachable`, and the summary lists it as already off. Set by
+  `shutdown.yaml`, and by `win_wm.yaml` when `todo` holds only `shutdown*` tasks
+  (`shutdown-no_wait`); a mixed `todo` (`chrome,shutdown`) fails an off host. A PC on
+  with sshd stopped looks the same.
+- **Host lost half-way** (answers the gate, then drops during a task, e.g. Windows
+  rebooting on its own): Ansible gives no rescue; it is recorded in `wf_failed`
+  ("connection lost during the step"). With `wf_tolerant` its unreachable state is
+  cleared and the step succeeds for the others; without it, or if every host was lost,
+  exit code 4. `wf_step.yaml` must be the last thing in its play.
+- **Survey answers** are scalars: list variables (`win_workman_chkdsk_volumes`,
+  `win_workman_optimize_volumes`) go in the inventory or the template's variables.
+  Answers turned into task strings (`restart_when`, `sysinfo_sections`, `wu_profile`,
+  `wu_categories`, `wu_pause_for`, `wu_max_pause_days`, `wim_repair_image`) are checked
+  first.
+- **After Wake-on-LAN**: Windows may complete prepared updates at boot and reboot on its
+  own minutes later, losing the host to the next step. Put `maint_restart`
+  (`restart_when=settle`) right after `wol`: it waits for idle servicing, then restarts
+  hosts with a reboot pending; one not ready within
+  `win_workman_restart_settle_timeout` goes to `wf_failed`.
 
-**One step, one shared body.** Every step playbook (all but `maintenance.yaml`, `wf_report.yaml`, `uup_wim_build.yaml`, `win_iso_build.yaml`) imports
-`playbooks/tasks/wf_step.yaml`, which wraps its win_workman tasks:
+### What steps pass on
 
-1. a gate waits up to `wf_connect_timeout` seconds (30) for each host; one that
-   does not answer is set aside as unreachable;
-2. the tasks run in a block whose rescue records a host that fails, so that the
-   other hosts carry on;
-3. `set_stats` (`per_host: false`) passes on what the next steps need;
-4. unless `wf_tolerant` is true, the hosts that did not complete the step fail
-   at the end: a run by hand fails as it always did, with the reason in the
-   output.
-
-**Tolerant steps.** With `wf_tolerant: true` a step succeeds even when hosts
-fail or are switched off, so one broken PC out of thirty does not stop the
-maintenance of the others. Set it on the workflow, in its extra variables (or
-in a variable set the workflow takes), which every step takes, and end the
-workflow with `wf_report.yaml`, which fails if any host failed along the way.
-Not on the job templates: a template launched alone would then succeed with
-hosts failed, and nothing after it would say so. A workflow's own variables
-need a cockpit-fleet released after 0.4.0.
-
-**Hosts already off.** A step that switches hosts off sets `wf_off_is_done`: a
-host that does not answer the gate has done the step, and goes on in `wf_hosts`
-instead of `wf_unreachable`, without failing (the summary lists it as already
-off). `shutdown.yaml` sets it, and so does `win_wm.yaml` when `todo` holds nothing
-but `shutdown` tasks (`shutdown-no_wait`, `wol,shutdown`); a mixed `todo`
-(`chrome,shutdown`) fails an off host as any other step. A PC on with sshd stopped
-looks the same as one off.
-
-**What steps pass on.** Names start with `wf_`, because what a step passes on
-wins over the survey of the next one:
+Names start with `wf_`, so a passed-on value wins over the next step's survey.
+`set_stats` travels only between workflow steps, not between plays of one
+`ansible-playbook` run (hence the design of `tests/wf_step.yaml`).
 
 | Variable | Content |
 |---|---|
 | `wf_hosts` | hosts that completed the last step; the next step runs on them only |
-| `wf_unreachable` | hosts that never answered, over all the steps |
-| `wf_failed` | `{host: "step: reason"}`, over all the steps |
-| `wf_locked` | hosts in maintenance mode: added by `maint_lock`, removed by `maint_unlock` |
-| `wf_wu_scan`, `wf_wu_report`, `wf_sysinfo`, `wf_w32time` | per-host reports of `wu_scan`, `wu_run`/`wu_optional`, `sysinfo`, `time_check`/`time_sync` |
-
-`set_stats` only travels between the steps of a workflow: plays chained with
-`import_playbook` in one run (as in `tests/`) do not see it.
-[`tests/wf_step.yaml`](../tests/wf_step.yaml) plays a workflow for that reason, one
-`ansible-playbook` per step, and asserts what each step passes on.
-
-**Survey.** The header of each playbook lists the variables worth asking at
-launch, with type and default. A survey answer is text, a number, a choice or a
-yes/no: list variables (`win_workman_chkdsk_volumes`) go in the inventory or in
-the template's variables. Where a playbook builds a task string from an answer
-(`wu_profile`, `wu_pause_for`, `restart_when`) it checks it first and stops on a
-value it does not know.
-
-**A host lost half-way.** A host that answers the gate and then drops its
-connection during a task (Windows rebooting on its own to complete an update, a
-restart from the teacher's console) cannot be rescued: Ansible hands no
-unreachable host to a rescue, and takes it out of the play. It is recorded in
-`wf_failed` ("connection lost during the step"). With `wf_tolerant` the step
-then succeeds for the others, its unreachable state cleared at the end of the
-play; without it, or when every host was lost, the step fails with exit code 4.
-`maint_unlock`, linked with "always", still unlocks it once it is back.
-
-**After Wake-on-LAN, let the PCs settle.** Windows completes at boot the updates
-it prepared before the shutdown, and some take a second reboot that it makes on
-its own a few minutes later, when sshd already answers: the next step loses
-those PCs. `maint_restart` with `restart_when=settle` (`restart-settle`) waits
-until servicing is idle, riding out those reboots, then restarts the PCs that
-still have a reboot pending (a Fast Startup shutdown carries it over to the next
-boot). A PC not ready within `win_workman_restart_settle_timeout` is set aside
-in `wf_failed` with what Windows was doing.
+| `wf_unreachable` | hosts that never answered, accumulated |
+| `wf_failed` | `{host: "step: reason"}`, accumulated |
+| `wf_locked` | added by `maint_lock`, removed by `maint_unlock` |
+| `wf_wu_scan` | `wu_scan`: `{host: {build, pending, optional}}` |
+| `wf_wu_report` | `wu_run`, `wu_optional`: `{host: {build_before, build_after, installed, failed, reboot_required, …}}` |
+| `wf_sysinfo` | `sysinfo`: the sections in `sysinfo_publish` |
+| `wf_w32time` | `time_check`, `time_sync`: `{host: {mode, source, offset, last_sync, verdict, dc, dns, offset_warning}}` (+ `offset_before` from `time_sync`) |
 
 ## Catalogue
 
-| Playbook | win_workman tasks | Survey |
-|---|---|---|
-| **Power and reachability** | | |
-| `wol.yaml` | `wol`, then the gate | `win_workman_wol_timeout`, `wf_connect_timeout` |
-| `maint_restart.yaml` | `restart`, `restart-if-pending` or `restart-settle` | `restart_when` (always, pending, settle), `win_workman_restart_settle_timeout` |
-| `shutdown.yaml` | `shutdown`; a host already off completes the step | `win_workman_shutdown_wait`, `_wait_timeout` |
-| **Maintenance** | | |
-| `maint_lock.yaml` | `lock` | `win_workman_mode_title`, `_text`, `_force_logoff` |
-| `maint_unlock.yaml` | `lock-off`, on `wf_locked` | `wf_connect_timeout` |
-| `maint_chkdsk.yaml` | `chkdsk` | |
-| `maint_wim_scan.yaml` | `wim-scan`, failing a PC whose scan outlasts the limit, with what held it back | `win_workman_wim_scan_fail_on_repairable`, `win_workman_wim_timeout` |
-| `maint_wim_repair.yaml` | `wim-repair`, after Windows has finished its own servicing, restarting first when a reboot is pending | `win_workman_wim_repair_source`, `_limit_access`, `_edition`, `_servicing_wait`, `_timeout`, `win_workman_restart`; `wim_repair_image` |
-| `maint_sfc.yaml` | `sfc`, restarting before and after the scan when needed; failing a PC whose scan outlasts the limit, with what held it back | `win_workman_restart`, `win_workman_sfc_timeout` |
-| `maint_optimize.yaml` | `optimize` | `win_workman_optimize_defrag`, `win_workman_optimize_volumes` |
-| `maintenance.yaml` | `wol`, `restart-settle`, `lock`, `chkdsk`, `wim-scan`, `sfc`, `optimize` in one run, then always `lock-off`, `restart` (no `wim-repair`) | |
-| **Windows Update** | | |
-| `wu_scan.yaml` | `wu-scan` | |
-| `wu_run.yaml` | `wu-run-<profile>`, trying a round again when Windows was installing the same updates or a download timed out or stalled | `wu_profile` (security, full, upgrades, cat-…), `win_workman_wu_unpause`, `win_workman_wu_retries`, `_max_rounds`, `_reboot_timeout`, `_busy_timeout`, `_stall_timeout`, `win_workman_restart` |
-| `wu_optional.yaml` | `wu-run-optional-<categories>` | `wu_categories` (upgrades, updates, drivers), `win_workman_wu_optional_timeout`, `_stall_timeout` |
-| `wu_pause.yaml` | `wu-max_pause_days-…`, `wu-pause-…` | `wu_pause_for`, `wu_max_pause_days` |
-| `wu_resume.yaml` | `wu-resume` | |
-| `wu_sync_ui.yaml` | `wu-sync_ui` | |
-| **Information** | | |
-| `sysinfo.yaml` | `sysinfo-on[-<sections>]` | `sysinfo_sections`, `sysinfo_publish` |
-| `time_check.yaml` | `w32time-info`: offset, source, last sync and a verdict per host; read only | `win_workman_w32time_max_offset` |
-| `wf_report.yaml` | none: reads what the steps passed on | `wf_fail_on_unreachable` |
-| **Software and configuration** | | |
-| `software.yaml` | the survey's list, or `win_edulab_software` | `software` |
-| `win_wm.yaml` | any task strings | `todo` (or the old `t`) |
-| `lab_cad.yaml`, `lab_coding.yaml` | example package sets (default groups `lab_cad`, `lab_coding`) | |
-| `veyon.yaml` | `veyon`, `veyon-config` | |
-| `domain_join.yaml` | `domain-join` | |
-| `gcpw.yaml` | `gcpw` | |
-| `autologon.yaml` | `autologon` | `win_workman_autologon_restart` |
-| `time_sync.yaml` | `w32time-on`: NTP servers on a workgroup host, the domain hierarchy on a member, then a resync | `win_workman_w32time_mode`, `w32time_servers`, `win_workman_w32time_poll_interval` |
-| `seb_classroom.yaml` | `seb`, `seb-deploy` (default group `students`) | `win_workman_seb_account_chooser` |
-| `uup_wim_build.yaml` | `uup_wim-<action>`, on `uup_wim_host` | not a step: a template of its own |
-| `win_iso_build.yaml` | `win_iso` role, on `localhost` or `win_iso_host` | not a step: a template of its own, no limit |
+Defaults in parentheses; `_x` repeats the previous variable's prefix; `var:`/`vars:` mark variables for the inventory or template, not the survey.
 
-`wu-reset` has no playbook on purpose: the role keeps it for a host stuck by
-hand, through `run_tasks`.
+| Playbook | Tasks | Survey / notes |
+|---|---|---|
+| **Power** | | |
+| `wol.yaml` | `wol` (role direct, `wf_wake`), then the gate; hosts without `ansible_mac` are only waited for | `win_workman_wol_timeout` (300), `wf_connect_timeout` (30) |
+| `maint_restart.yaml` | `restart` / `restart-if-pending` / `restart-settle` | `restart_when` (always\|pending\|settle), `win_workman_restart_settle_timeout` (1800) |
+| `shutdown.yaml` | `shutdown`, waits until offline; `wf_off_is_done` | vars: `win_workman_shutdown_wait` (true), `_wait_timeout` (900) |
+| **Maintenance** | | |
+| `maint_lock.yaml` | `lock`; marks `wf_locked` | `win_workman_mode_title`, `_text`, `_force_logoff` (true) |
+| `maint_unlock.yaml` | `lock-off`, on `wf_locked` (else `wf_hosts`/`target_hosts`); unmarks | `wf_connect_timeout` (30): raise after restarts |
+| `maint_chkdsk.yaml` | `chkdsk` (online `/scan`) | var: `win_workman_chkdsk_volumes` ([C]) |
+| `maint_wim_scan.yaml` | `wim-scan`; fails a host past the timeout, saying what servicing did | `win_workman_wim_scan_fail_on_repairable` (true), `win_workman_wim_timeout` (2700) |
+| `maint_wim_repair.yaml` | `wim-repair` (+ `file_copy-push`/`-remove` with an image); waits for Windows servicing, restarts first if a reboot is pending | `win_workman_wim_repair_source` (empty = WU), `_limit_access` (true), `_edition`, `_servicing_wait` (1800), `_timeout` (5400), `win_workman_restart` (true), `wim_repair_image` |
+| `maint_sfc.yaml` | `sfc`, restarting before/after when needed; fails a host past the timeout | `win_workman_restart` (true), `win_workman_sfc_timeout` (3600) |
+| `maint_optimize.yaml` | `optimize` | `win_workman_optimize_defrag` (false); var: `win_workman_optimize_volumes` |
+| `maintenance.yaml` | not a step: `wol`, then `restart-settle`, `lock`, `chkdsk`, `wim-scan`, `sfc`, `optimize` in a block, `lock-off`, `restart` in its `always`; no Windows Update, no `wim-repair` | a host lost half-way stays locked: `maint_unlock.yaml` |
+| **Windows Update** | | |
+| `wu_scan.yaml` | `wu-scan` (read only) | |
+| `wu_run.yaml` | `wu-run-<profile>`, retrying a round on busy Windows or a timed-out/stalled download | `wu_profile` (security\|full\|upgrades\|cat-a+b), `win_workman_wu_unpause` (false), `_max_rounds` (5), `_reboot_timeout` (1800), `_retries` (3), `_busy_timeout` (1800), `_stall_timeout` (900), `win_workman_restart` (true) |
+| `wu_optional.yaml` | `wu-run-optional-<categories>`: feature update, preview cumulative, drivers | `wu_categories` (upgrades; updates, drivers, joined by `+`), `win_workman_wu_optional_timeout` (7200), `_stall_timeout` |
+| `wu_pause.yaml` | `wu-max_pause_days-…` (if set), `wu-pause-…` | `wu_pause_for` (1-m), `wu_max_pause_days` (empty; needed beyond 35 days) |
+| `wu_resume.yaml` | `wu-resume` | |
+| `wu_sync_ui.yaml` | `wu-sync_ui` (skips hosts with nobody logged on) | |
+| **Information** | | |
+| `sysinfo.yaml` | `sysinfo-on[-<sections>]` | `sysinfo_sections` (empty = os-identity-hw-disk-net-wu), `sysinfo_publish` (os; fleet keeps 64 kB of stats) |
+| `time_check.yaml` | `w32time-info`, read only, fails no host for its offset | `win_workman_w32time_max_offset` (2) |
+| `wf_report.yaml` | none, on `localhost`: prints what steps passed on; fails on `wf_failed` or `wf_locked` | `wf_fail_on_unreachable` (false) |
+| **Software and configuration** | | |
+| `software.yaml` | `software` (commas) or else `win_edulab_software` of the inventory | `software` (empty) |
+| `win_wm.yaml` | any task strings | `todo` (or the old `t`; `todo` wins) |
+| `lab_cad.yaml`, `lab_coding.yaml` | example package sets; default groups `lab_cad`, `lab_coding` | |
+| `veyon.yaml` | `veyon`, `veyon-config` | masters/agents by `win_workman_veyon_master` (group_vars) |
+| `domain_join.yaml` | `domain-join` (DNS to the DCs, then join; any AD DC) | vars: `win_workman_domain_*` |
+| `gcpw.yaml` | `gcpw` | var: `win_workman_gcpw_domains_allowed_to_login` |
+| `autologon.yaml` | `autologon`, then restart | `win_workman_autologon_restart` (true) |
+| `time_sync.yaml` | `w32time-on`: NTP on workgroup hosts, domain hierarchy on members, resync | `win_workman_w32time_mode` (auto\|ntp\|domain), `w32time_servers` (commas; empty = inventory, else time.windows.com), `win_workman_w32time_poll_interval` (3600) |
+| `seb_classroom.yaml` | `seb`, `seb-deploy`: SEB locked on Google Classroom, Gemini and NotebookLM blocked; default group `students` | `win_workman_seb_account_chooser` |
+| **Images (own templates, not steps)** | | |
+| `uup_wim_build.yaml` | `uup_wim-<action>` on `uup_wim_host` | `uup_wim_host`, `win_workman_uup_wim_build` (both required), `uup_wim_action` (build\|search\|clean), `win_workman_uup_wim_lang` (it-it), `_edition` (professional) |
+| `win_iso_build.yaml` | `win_iso` role on `win_iso_host` or `localhost` | `win_workman_win_iso_source` (required), `win_iso_host`, `win_workman_win_iso_ssh` (msi\|dism\|none), `_fod_source`; `win_iso_action` (build\|info) |
+
+`wu-reset` has no playbook on purpose: use `run_tasks` on a stuck host.
+
+## Notes per playbook
+
+- **`win_wm.yaml`**: a `wol` in `todo` wakes the hosts first, wherever it is. A survey on
+  `todo` gives every action of the collection: administrators only. `run_tasks` (MCP)
+  calls the collection's own playbook instead. Catalogue: `get_role_info`.
+- **`software.yaml`**: one template for every lab, each with its set in group_vars
+  (`win_edulab_software: [libreoffice, chrome, vscode]`). Lists do not merge: a host in
+  two groups that set it gets one; a host with none is only gated.
+- **`autologon.yaml`**: account from `win_workman_autologon_user` /
+  `_password` (vaulted), no default; an administrator account is refused unless
+  `win_workman_autologon_allow_admin`.
+- **`wu_run.yaml`**: on Wi-Fi use forks 5–8 (every host downloads the same cumulative);
+  do not run it while large images are copied on the same network. Why optional updates
+  need `wu_optional`: `get_role_info("wu")`.
+
+Field history behind some of these rules: [archive/playbooks-history.md](archive/playbooks-history.md).
+- **`time_sync.yaml`**: servers from `win_workman_w32time_servers` in the lab's
+  group_vars; domain members ignore them. With `web_lock` on, use a server in the lab
+  network or allow it in `win_workman_web_lock_allow`.
 
 ## Workflows for cockpit-fleet
 
-One job template per playbook, with the survey of its header and without
-`wf_tolerant`; each workflow sets `wf_tolerant: true` in its own extra
-variables. The steps below are linked "on success" unless marked. `wf_report`
+One job template per playbook, with the survey of its header and no `wf_tolerant`; each
+workflow sets `wf_tolerant: true` in its own extra variables. Links are "on success"
+unless marked. After `maint_lock`, every step that can fail must reach `maint_unlock`
+through "always" links (a stopped workflow starts only steps linked for it). `wf_report`
 has no limit (it runs on `localhost`).
 
-**Monthly maintenance**
-
 ```
+Monthly maintenance
 wol → maint_restart (settle) → maint_lock → maint_chkdsk → maint_wim_scan → maint_sfc → maint_optimize
-                                                                                             │
-      maint_unlock ◀── always ────────────────────────────────────────────────────────────────┘
-          │ always
-      maint_restart (always) ── always ──▶ wf_report
-```
+      ─always→ maint_unlock ─always→ maint_restart (always) ─always→ wf_report
 
-**Security updates**
-
-```
+Security updates (with updates paused between runs: wu_run win_workman_wu_unpause=true)
 wol → sysinfo (os) → wu_scan → maint_lock → wu_run (security)
-                                               │ always
-                                        maint_unlock → wu_pause (1-m) → sysinfo (os) ─ always ─▶ wf_report
-```
+      ─always→ maint_unlock → wu_pause (1-m) → sysinfo (os) ─always→ wf_report
 
-With updates paused between runs, give `wu_run` `win_workman_wu_unpause: true`.
-
-**Next Windows release (feature update offered as optional)**
-
-```
+Next Windows release (feature update offered as optional)
 wol → sysinfo (os-security-wu) → maint_lock → wu_optional (upgrades) → wu_run (security)
-                                                                         │ always
-                                                   maint_unlock ─ always ─▶ sysinfo (os) ─ always ─▶ wf_report
+      ─always→ maint_unlock ─always→ sysinfo (os) ─always→ wf_report
+
+Component store repair
+wol → maint_wim_scan (fail_on_repairable: false) → [approval] maint_wim_repair → maint_sfc ─always→ wf_report
+
+Clocks (Monday mornings, after holidays)
+wol → time_check → time_sync ─always→ wf_report
 ```
 
-**Component store repair**, with an approval before the long step:
+## Repair images: `uup_wim_build.yaml`, `maint_wim_repair.yaml`
 
-```
-wol → maint_wim_scan (fail_on_repairable: false) → [approval] maint_wim_repair → maint_sfc ─ always ─▶ wf_report
-```
-
-**Clocks**, e.g. on Monday mornings or after the holidays:
-
-```
-wol → time_check → time_sync ─ always ─▶ wf_report
-```
-
-`time_sync` takes the servers from `win_workman_w32time_servers` in the lab's
-`group_vars`, or from the survey's `w32time_servers` (commas). Domain members
-ignore them and follow their DC. With `web_lock` on, a server outside the lab
-network is blocked: use one inside it, or allow it in `win_workman_web_lock_allow`.
-
-Every step after `maint_lock` that can fail should reach `maint_unlock` through
-an "always" link, directly or through the steps after it: a workflow that stops
-on a failure starts nothing more, and only a step linked for it runs.
-
----
-
-### `wol.yaml` — Wake on LAN
-
-Sends the magic packet to the hosts with `ansible_mac` (through the `wol` role
-directly, since the dispatcher needs the host awake to set its remote temporary
-directory) and waits until they answer. A host without `ansible_mac`, such as
-a laptop on Wi-Fi, is only waited for.
+`uup_wim_build` makes, on a Windows PC or VM set apart, an `install.wim` of a build from
+UUP dump and brings it to `win_workman_uup_wim_root` (default `uup_wim/` under
+`win_workman_storage_path`). Role doc: collection `docs/roles/management/uup_wim.md`.
 
 ```bash
-ansible-playbook playbooks/wol.yaml
+ansible-playbook playbooks/uup_wim_build.yaml -e uup_wim_host=teacher -e uup_wim_action=search -e win_workman_uup_wim_build=26200
+ansible-playbook playbooks/uup_wim_build.yaml -e uup_wim_host=teacher -e win_workman_uup_wim_build=26200.10075
+ansible-playbook playbooks/maint_wim_repair.yaml -l student01 -e wim_repair_image=install-26200.10075-it-it-professional.wim
 ```
 
-### `win_wm.yaml` — any win_workman task
+`wim_repair_image` may also name a Microsoft `.iso` of the same build in
+`win_workman_win_iso_root` (default `win_iso/` of the storage): copied to each host and
+mounted; edition = the host's unless `win_workman_wim_repair_edition` (index, name or
+edition ID). It excludes `win_workman_wim_repair_source` (the play checks).
 
-Runs the task strings given in `todo`, on `win_managed` unless `target_hosts`
-or `-l` say otherwise. The old name `t` is still accepted; `todo` wins when
-both are given. A `wol` in the list wakes the hosts first, wherever it is.
-The `run_tasks` MCP tool does not use it: it calls the collection's playbook.
-
-```bash
-ansible-playbook playbooks/win_wm.yaml -l teacher -e "todo=wol,chrome,python314"
-ansible-playbook playbooks/win_wm.yaml -e "todo=firefox-off"
-```
-
-Task format: `<software>[-<action>]` — default action is `on` (install). The
-full catalogue is the `roles/` directory of the win_workman collection, or the
-`get_role_info` MCP tool. A template with a survey on `todo` hands an operator
-every action of the collection: keep it for administrators.
-
-### `software.yaml` — the software set of a lab
-
-Installs the task strings of the survey's `software` (comma-separated), or
-else `win_edulab_software` from the inventory, so that one template serves
-every lab:
-
-```yaml
-# inventories/<lab>/group_vars/students/vars.yaml
-win_edulab_software: [libreoffice, chrome, vscode, python314]
-```
-
-Ansible does not merge lists: a host in two groups that both set it gets one of
-the two.
-
-### `maintenance.yaml` — Routine maintenance in one run
-
-Wakes the workstations, restarts those with a reboot pending once Windows servicing is
-idle (`restart-settle`), logs users off and locks the logon screen with a maintenance
-notice, then runs CHKDSK,
-the component store scan (DISM ScanHealth), SFC and disk optimization. It does
-not run Windows Update.
-
-The unlock and the final restart run whatever the checks find: a workstation
-that fails one of them skips the checks after it and shows as failed in the
-recap, but is not left locked. Only a host that becomes unreachable half-way
-stays locked; `maint_unlock.yaml` unlocks it once it is back.
-
-```bash
-ansible-playbook playbooks/maintenance.yaml
-```
-
-### `wu_run.yaml` and the other Windows Update steps
-
-```bash
-ansible-playbook playbooks/wu_scan.yaml -l students
-ansible-playbook playbooks/wu_run.yaml -e wu_profile=full
-ansible-playbook playbooks/wu_optional.yaml -l student01 -e wu_categories=upgrades
-ansible-playbook playbooks/wu_pause.yaml -e wu_pause_for=2-m -e wu_max_pause_days=2-m
-```
-
-The notes of the `wu` role (`get_role_info("wu")`) explain why the optional
-updates need their own step and why `TargetReleaseVersion` does not help.
-
-On a lab in Wi-Fi give the `wu_run` template few hosts at a time (forks 5–8): every
-host downloads the same cumulative at once, and with 27 laptops at forks 35 four of
-them timed out (`0x8024401C`). `wu-run` tries such a download again, and stops one
-that moves no byte for `win_workman_wu_stall_timeout` seconds (the agent would wait
-for ever), but fewer hosts at once avoid the timeouts in the first place; do not run
-it while large images are copied on the same network.
-
-### `domain_join.yaml` — Join Windows hosts to the domain
-
-Joins Windows 11 workstations to an Active Directory domain, through the
-`domain` role of `lineadicomando.win_workman` (task `domain-join`): it points
-the clients' DNS at the domain controllers, then joins. Any AD DC will do
-(Samba, Windows Server, an existing school domain): this project does not
-build or manage it. Variables: `win_workman_domain_*` in `group_vars/all`.
-
-### `veyon.yaml` — Veyon classroom management
-
-Installs and configures Veyon on all lab workstations. Teachers are
-configured as Veyon masters, students as clients (`win_workman_veyon_master`
-in `group_vars/teachers` and `group_vars/students`).
-
-### `autologon.yaml` — Windows autologon
-
-Configures Windows autologon on lab workstations and restarts them
-(`-e win_workman_autologon_restart=false` to skip the restart). The account comes from
-`win_workman_autologon_user` and `win_workman_autologon_password` (vaulted) in the
-inventory: since win_workman v0.24.0 there is no default (it was the connection
-account), and an account that administers the PC is refused unless
-`win_workman_autologon_allow_admin` is true.
-
-### `gcpw.yaml` — Google Credential Provider for Windows
-
-Installs GCPW, so users can log on to the workstations with their Google
-Workspace account. Set `win_workman_gcpw_domains_allowed_to_login` to the
-allowed domain(s).
-
-```bash
-ansible-playbook playbooks/gcpw.yaml -e win_workman_gcpw_domains_allowed_to_login=school.edu
-```
-
-### `seb_classroom.yaml` — Safe Exam Browser for Google Classroom
-
-Installs and deploys Safe Exam Browser pre-configured for Google Classroom,
-with URL filtering that allows Google domains and blocks Gemini and NotebookLM.
-
-```bash
-ansible-playbook playbooks/seb_classroom.yaml -e win_workman_seb_account_chooser=school.edu
-```
-
-### `uup_wim_build.yaml` — Windows image for DISM repairs
-
-Wrapper of the `uup_wim` role of win_workman (its doc,
-`docs/roles/management/uup_wim.md` in the collection). On a Windows PC or VM set
-apart, it makes from UUP dump an `install.wim` of the build of the PCs to repair,
-and brings it to the controller; `maint_wim_repair.yaml` uses it as its source.
-
-```bash
-ansible-playbook playbooks/uup_wim_build.yaml -e uup_wim_host=teacher \
-  -e uup_wim_action=search -e win_workman_uup_wim_build=26200
-ansible-playbook playbooks/uup_wim_build.yaml -e uup_wim_host=teacher \
-  -e win_workman_uup_wim_build=26200.10075
-ansible-playbook playbooks/maint_wim_repair.yaml -l student01 \
-  -e wim_repair_image=install-26200.10075-it-it-professional.wim
-```
-
-A Microsoft ISO of the build serves as it is: `wim_repair_image` names the `.iso` in
-`win_workman_win_iso_root` (the `win_iso` folder of the storage), which is copied to
-each PC and mounted there for the repair. The edition is the PC's own;
-`win_workman_wim_repair_edition` (index, name or edition ID) picks another.
-
-**With cockpit-fleet.** Templates of their own, with these extra vars in both:
+cockpit-fleet: own templates, extra vars in both
 
 ```yaml
 win_workman_storage_path: "{{ fleet_store }}"
 win_workman_uup_wim_root: "{{ fleet_store }}/uup_wim"
 ```
 
-Give the build a limit naming the host set apart, and survey: `uup_wim_host`,
-`win_workman_uup_wim_build` (text), `uup_wim_action` (choice), optionally
-`win_workman_uup_wim_lang` (default `it-it`) and `_edition` (`professional`). In the template of
-the repair, leave `win_workman_wim_repair_source` out of the survey when
-`wim_repair_image` is in it: an extra var, even empty, wins (the play checks). For an ISO
-(in `win_iso` of the store) `win_workman_wim_repair_edition` (text) may join the survey.
-Remove the image from the store when the PCs are repaired: 7 GB.
+Build template: limit naming the host; survey `uup_wim_host`, `win_workman_uup_wim_build`,
+`uup_wim_action`, optionally `win_workman_uup_wim_lang`, `_edition`. Repair template:
+leave `win_workman_wim_repair_source` out of the survey when `wim_repair_image` is in it
+(an extra var, even empty, wins); `win_workman_wim_repair_edition` may join it for an
+ISO. Remove the image (7 GB) from the store after the repairs.
 
-### `win_iso_build.yaml` — Windows installation ISO ready for Ansible
+## Installation ISO: `win_iso_build.yaml`
 
-Wrapper of the `win_iso` role of win_workman (its doc,
-`docs/roles/management/win_iso.md` in the collection, covers every variable).
-From a Microsoft ISO put by hand in `win_workman_win_iso_root` (default: `win_iso` under
-`win_workman_storage_path`), it builds an
-ISO that installs unattended, keeps only Home, Pro, Education and Pro Education,
-creates the local administrator of the inventory (`ansible_user`,
-`ansible_password` from the vault) and has OpenSSH Server answering from the
-first boot, with PowerShell as its shell and port 22 open. It also lifts the
-TPM, Secure Boot and RAM checks and turns off automatic BitLocker encryption.
-The output is `<name>-unattended.iso` next to the source.
-
-OpenSSH Server comes either from the Win32-OpenSSH MSI installed during Setup
-(`msi`, the default: only the controller is involved, but Windows Update does
-not update it) or as the Windows capability integrated by DISM on a Windows host
-(`dism`: needs the Languages and Optional Features ISO in the same folder and
-about 40 GB free on the host; Windows Update keeps it updated). The DISM host must
-be a PC nobody uses during the run: a user logged on could add files to the mounted
-image (collection `docs/roles/management/win_iso.md`). Put it in maintenance mode
-first (`lock-on`) and release it after (`lock-off`), as for any maintenance.
+From a Microsoft ISO in `win_workman_win_iso_root`, builds `<name>-unattended.iso` next
+to it: unattended install, the inventory's `ansible_user`/`ansible_password`, OpenSSH
+answering from first boot. OpenSSH comes from the Win32-OpenSSH MSI (`msi`, default,
+controller only, not updated by WU) or the Windows capability integrated by DISM on a
+Windows host (`dism`: needs the Languages and Optional Features ISO beside it and ~40 GB
+free; the host must be unused during the run, `lock-on` before, `lock-off` after).
+`win_iso_host` gives the credentials (its inventory's lab) and runs DISM; without it the
+play runs on `localhost` with the credentials of group `all`. Everything else
+(editions, checks lifted, `win_workman_win_iso_wipe_disk`, controller needs `7z`,
+`genisoimage`, `wimlib-imagex`, `blkid`, twice the ISO free): collection
+`docs/roles/management/win_iso.md`.
 
 ```bash
-# MSI, credentials of the group all of the school inventory
-ansible-playbook playbooks/win_iso_build.yaml \
-  -e win_workman_win_iso_source=Windows11_Client_x64_it-it_26300_9457.iso
-# DISM on the teacher VM; credentials of teacher
+ansible-playbook playbooks/win_iso_build.yaml -e win_workman_win_iso_source=<iso>
 ansible-playbook playbooks/win_iso_build.yaml -e win_iso_host=teacher -e win_workman_win_iso_ssh=dism \
-  -e win_workman_win_iso_source=Windows11_Client_x64_it-it_26300_9457.iso \
-  -e win_workman_win_iso_fod_source=26100.1.240331-1435.ge_release_amd64fre_CLIENT_LOF_PACKAGES_OEM.iso
-# The editions of an ISO, without building anything (win_iso_action: build, the default, or info)
+  -e win_workman_win_iso_source=<iso> -e win_workman_win_iso_fod_source=<features iso>
 ansible-playbook playbooks/win_iso_build.yaml -e win_iso_action=info -e win_workman_win_iso_source=<iso>
 ```
 
-Through MCP the role runs as any win_workman task: `run_tasks(l=<host>,
-t=["win_iso-build"] or ["win_iso-build-dism"], extra_vars={...}, background=true)`;
-the host gives the credentials, so a host of another inventory makes the ISO of
-that lab, and with `msi` it may be off.
+MCP: `run_tasks(l=<host>, t=["win_iso-build"] or ["win_iso-build-dism"], extra_vars={...},
+background=true)`; with `msi` the host may be off.
 
-`win_workman_win_iso_wipe_disk=true` erases disk 0 without asking: then a PC that
-boots from a forgotten stick reinstalls itself. Write the ISO to a stick with
-`tools/win_usb.sh` on a Linux machine (one FAT32 partition that boots in UEFI mode,
-Secure Boot included, `install.wim` split below 4 GiB; the header of the script
-lists what it needs), with Rufus, leaving its customisations unticked, or copy it
-to a Ventoy stick. The ISO holds the account password in clear: keep it, and the
-sticks, safe.
+The ISO, and the build tree while it runs, hold the password in clear: keep ISO, sticks
+and store to the staff. To a stick: `tools/win_usb.sh` (one FAT32 UEFI partition, Secure
+Boot included, `install.wim` split; needs listed in its header), or Rufus with its
+customisations unticked, or Ventoy.
 
-**With cockpit-fleet.** The playbook is not a workflow step but runs as a
-template of its own. It knows nothing of fleet: the extra vars of the template
-point the role to the store and to the scratch folder of the run.
+cockpit-fleet: own template, extra vars
 
 ```yaml
-win_workman_storage_path: "{{ fleet_store }}"            # or a folder of it: "{{ fleet_store }}/packages"
+win_workman_storage_path: "{{ fleet_store }}"            # or a folder of it
 win_workman_win_iso_root: "{{ fleet_store }}/win_iso"
-win_workman_win_iso_work_dir: "{{ fleet_store | dirname }}/scratch"
-win_workman_win_iso_authorized_key_file: "{{ fleet_store }}/win_iso/id_ed25519.pub"
+win_workman_win_iso_work_dir: "{{ fleet_store | dirname }}/scratch"   # required: fleet removes it when the run ends
+win_workman_win_iso_authorized_key_file: "{{ fleet_store }}/win_iso/id_ed25519.pub"  # the run cannot read ~/.ssh
 ```
 
-Upload the Microsoft ISO to `win_iso/` in the store, run the template, download
-`win_iso/<name>-unattended.iso`, then remove it from the store. The OpenSSH MSI is
-downloaded into `win_workman_storage_path` on each run that does not find it there.
+- no limit (`localhost` is outside the inventory), or a limit naming `win_iso_host`;
+- the inventory's vault credential;
+- survey: `win_workman_win_iso_source`, optionally `win_iso_host`,
+  `win_workman_win_iso_ssh`, `win_workman_win_iso_fod_source`.
 
-To write the ISO to a stick plugged into the controller, run `tools/win_usb.sh`
-there, at a terminal: its menu lists the ISOs of `win_iso/` in the store, or give
-one as `store:win_iso/<name>-unattended.iso`. It copies the ISO out with `fleet
-store read` (the store is the service account's) into a private folder of
-`/var/tmp` (`WIN_USB_TMPDIR`), removed when it ends, however it ends; over SSH it
-attaches the ISO with sudo, as udisks serves only a desktop session. With this
-project added to fleet as a git project, an administrator extracts the script
-from fleet's copy, the revision runs use, into a home (`~/fleet/<project>/` by
-default), executable:
-
-```bash
-fleet project extract <project> tools/win_usb.sh
-~/fleet/<project>/tools/win_usb.sh
-```
-
-or "Extract" beside "Download" on the script in the project's files. It is not
-updated by itself: `fleet project extracted` says when the project has changed it,
-`fleet project extracted --update` takes the change after showing it. Extracting is
-for administrators only: an operator runs the script from a clone of this
-repository.
-
-**Do not leave out `win_workman_win_iso_work_dir`**: the build tree holds the password
-in clear, and by default it is made next to the output, in the store, where a run
-that is killed leaves it. In `scratch/` fleet removes it when the run ends, however
-it ends.
-
-The template also needs:
-
-- no limit, since `localhost` is not in the inventory and a limit leaves it out,
-  or a limit naming `win_iso_host`;
-- the vault credential of the inventory, because the ISO carries `ansible_password`;
-- `win_workman_win_iso_authorized_key_file` set to a public key uploaded to the
-  store, e.g. `{{ fleet_store }}/win_iso/id_ed25519.pub`. The run cannot read
-  `~/.ssh`, and without the key the ISO only authorises the password (the play
-  warns about it);
-- survey: `win_workman_win_iso_source` (text), and optionally `win_iso_host`
-  (text), `win_workman_win_iso_ssh` (choice `msi`/`dism`/`none`) and
-  `win_workman_win_iso_fod_source`.
-
-The fleet host needs what the `win_iso` role checks (`7z`, `genisoimage`,
-`wimlib-imagex`, `blkid`; twice the ISO free: the collection's
-`docs/roles/management/win_iso.md`). Whoever can download from the store can read the password
-in the ISO: keep the store to the staff who manage the machines.
+Upload the Microsoft ISO to `win_iso/`, run, download the result, remove it from the
+store. The OpenSSH MSI is downloaded into `win_workman_storage_path` when missing.
+`tools/win_usb.sh` on the controller lists the store's `win_iso/` ISOs (or takes
+`store:win_iso/<name>`), copying them out with `fleet store read` into a private folder
+of `WIN_USB_TMPDIR` (`/var/tmp`). An administrator extracts it from fleet's copy of
+the project with `fleet project extract <project> tools/win_usb.sh` (into
+`~/fleet/<project>/`, or "Extract" in the project's files); `fleet project extracted
+[--update]` tracks changes. Operators run it from a clone of this repository.

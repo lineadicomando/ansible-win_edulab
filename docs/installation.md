@@ -1,99 +1,63 @@
 # Installation and Initial Setup
 
-This guide outlines the requirements and steps necessary to configure an EduLab environment and begin managing it via Ansible.
+Requirements and steps to set up a control node and start managing a lab with Ansible.
 
 ## Requirements
 
 ### Control node
 
-The reference control node is a **Linux** machine — the project is developed and
-run on Debian 13 and Fedora, and any current distribution is suitable. A Windows
-control node is supported through WSL2 for compatibility, but it is not the
-platform the project targets: see
-[Preparing the Control Node](#preparing-the-control-node).
-
-- **Linux** (Debian 13, Fedora, or an equivalent current distribution)
-- **Ansible** (ansible-core) >= 2.20, the version the win_workman roles declare
-- **Git**
-- **Python** >= 3.12 (ansible-core 2.20 needs it; the MCP servers need 3.11)
-- **sshpass**, when the managed hosts are reached with password authentication
-- An **SSH key** for connecting to the managed hosts (see `inventories/school/group_vars/all/vars.yaml`)
-- **QEMU/KVM with libvirt** — recommended, and required to run the test playbooks
-  in `tests/`, which drive the test VMs locally via `virsh`
+- **Linux** (reference: Debian 13, Fedora, or another current distribution). Windows only
+  through WSL2, for compatibility and without the test VMs: see
+  [Preparing the Control Node](#preparing-the-control-node).
+- **ansible-core >= 2.20** (what the win_workman roles declare), **Git**
+- **Python >= 3.12** (ansible-core 2.20; the MCP servers need >= 3.11)
+- **sshpass**, when the managed hosts are reached with a password
+- An **SSH key** (`ansible_ssh_private_key_file` / `ansible_ssh_pub_key_path` in
+  `inventories/school/group_vars/all/vars.yaml`, default `~/.ssh/id_ed25519`; create it
+  with `ssh-keygen -t ed25519` if missing)
+- **QEMU/KVM with libvirt**: optional, required by the test playbooks in `tests/`
 
 ### Managed hosts
 
-- **Windows 11 Pro** (see below for preparation)
-- **Debian 13** for the Domain Controller (if applicable)
+- **Windows 11 Pro** (preparation below)
+- **Debian 13** for a Samba domain controller, if any
 
 ---
 
 ## Preparing the Control Node
 
-The *Control Node* is the machine Ansible commands are run from; the MCP servers and
-the QEMU/KVM test VMs live there too.
+The machine Ansible runs from; the MCP servers and the test VMs live there too.
 
 ### Linux (reference platform)
 
-#### 1. Install the base packages
+1. Base packages and Ansible from PyPI with `pipx` (distribution packages are usually
+   older than 2.20):
 
-Debian / Ubuntu:
+   ```bash
+   sudo apt update && sudo apt install -y git python3 python3-pip python3-venv sshpass pipx   # Debian/Ubuntu
+   sudo dnf install -y git python3 python3-pip sshpass pipx                                    # Fedora
 
-```bash
-sudo apt update
-sudo apt install -y git python3 python3-pip python3-venv sshpass
-```
+   pipx install --include-deps ansible
+   ansible --version   # core 2.20 or newer
+   ```
 
-Fedora:
-
-```bash
-sudo dnf install -y git python3 python3-pip sshpass
-```
-
-#### 2. Install Ansible >= 2.20
-
-The version required here is newer than the one packaged by most distributions,
-so install Ansible from PyPI — `pipx` keeps it isolated from the system Python:
-
-```bash
-sudo apt install -y pipx      # Debian/Ubuntu
-sudo dnf install -y pipx      # Fedora
-
-pipx install --include-deps ansible
-```
-
-Check that the result satisfies the requirement:
-
-```bash
-ansible --version   # must report core 2.20 or newer
-```
-
-#### 3. Install QEMU/KVM for the test VMs (recommended)
-
-The playbooks in `tests/` revert and start the test VMs on the control node itself
-through `virsh`. Packages (libvirt, UEFI firmware, swtpm), `libvirt` group access,
-the `virsh_wakeonlan` listener, ISO links and licence terms:
-[Test VMs (QEMU/KVM)](test-vms.md#host-prerequisites); the tests themselves:
-[`tests/README.md`](../tests/README.md).
+2. Test VMs (optional): packages, `libvirt` group, the `virsh_wakeonlan` listener, ISOs
+   and licence terms in [Test VMs](test-vms.md#host-prerequisites); the tests in
+   [`tests/README.md`](../tests/README.md).
+3. MCP servers for Claude Code (optional): [MCP](mcp.md) (Python dependencies,
+   `.mcp.json` from `.mcp.json.example`).
 
 ### Windows 11 via WSL2 (compatibility)
 
-> Compatibility only: Ansible runs inside a Linux distribution under WSL2 anyway, and
-> the QEMU/KVM test environment of `tests/` is not available there.
-
-Every step below is a command, run from a PowerShell terminal: the Start menu
-is never needed. WSL itself and the Linux distribution are installed in two
-separate steps, with a restart in between, so that each one can be checked
-before moving on — the single `wsl --install` shortcut does both at once, and
-when the restart interrupts it the distribution is silently never registered.
-
-WSL2 runs a lightweight virtual machine, so hardware virtualization must be
-enabled in the firmware (or nested virtualization, when the control node is
-itself a VM).
+Ansible runs in a Linux distribution under WSL2; the test VMs are not available there.
+WSL2 needs hardware virtualization enabled in the firmware (nested virtualization if the
+control node is itself a VM). Install WSL and the distribution in two steps, with a
+restart in between: a single `wsl --install` interrupted by the restart may never
+register the distribution.
 
 #### 1. Install WSL
 
-In a PowerShell terminal **run as Administrator**:
+PowerShell **as Administrator**:
 
 ```powershell
 wsl --install --no-distribution
@@ -103,11 +67,8 @@ Restart-Computer
 <details>
 <summary>If <code>wsl --install</code> only replies that WSL is not installed</summary>
 
-The `wsl.exe` shipped with Windows is a stub that downloads WSL on first use,
-and in some contexts — a remote SSH session, a machine without Microsoft Store
-access — it just prints *"Windows Subsystem for Linux is not installed"* and
-exits. The same result can be reached without it, by enabling the virtual
-machine component and installing the WSL package from its GitHub release:
+The stub `wsl.exe` cannot download WSL in some contexts (remote SSH session, no
+Microsoft Store). Install the package from its GitHub release instead:
 
 ```powershell
 Enable-WindowsOptionalFeature -Online -FeatureName VirtualMachinePlatform -All -NoRestart
@@ -121,35 +82,21 @@ Restart-Computer
 
 </details>
 
-After the restart, check that WSL answers and defaults to version 2:
-
-```powershell
-wsl --version
-wsl --status
-```
+After the restart: `wsl --version`, `wsl --status` (default version 2).
 
 #### 2. Install Ubuntu
 
-From here on a **regular** PowerShell terminal is enough. Use the Windows
-account that will run Ansible: distributions are registered per user, so one
-installed from a different account does not show up for yours.
+A regular PowerShell, as the Windows account that will run Ansible (distributions are
+registered per user). **Ubuntu 24.04 or newer**: 22.04 ships Python 3.10.
 
 ```powershell
-wsl --list --online                          # available distributions
 wsl --install -d Ubuntu-24.04 --no-launch
 wsl --list --verbose                         # Ubuntu-24.04 ... Stopped  2
 ```
 
-Pick **Ubuntu 24.04 or newer**: ansible-core 2.20 requires Python 3.12 on the
-control node, and Ubuntu 22.04 ships 3.10. The name `Ubuntu` is an alias for the
-latest LTS; naming the release explicitly keeps the following commands
-predictable.
-
 #### 3. Create the Linux user
 
-`--no-launch` skips the interactive first-run setup, so the distribution starts
-with `root` only. Create the user (`ansible` here, any name will do), give it a
-password and make it the default:
+`--no-launch` leaves only `root`. Create a user (`ansible` here) and make it the default:
 
 ```powershell
 wsl -d Ubuntu-24.04 -u root --exec useradd -m -s /bin/bash -G sudo ansible
@@ -158,110 +105,48 @@ wsl --manage Ubuntu-24.04 --set-default-user ansible
 wsl --terminate Ubuntu-24.04
 ```
 
-> **Keep the commands passed from PowerShell simple.** Windows PowerShell 5.1
-> mangles arguments that contain quotes and backslashes, and without `--exec`
-> the command line goes through the Linux shell, which expands `$` again.
-> Anything beyond a plain command is better typed inside the Ubuntu shell.
+> Keep commands passed from PowerShell plain: Windows PowerShell 5.1 mangles quotes and
+> backslashes, and without `--exec` the Linux shell expands `$` again.
 
 #### 4. Install Ansible
 
-Open a shell in the distribution:
-
-```powershell
-wsl -d Ubuntu-24.04 --cd ~
-```
-
-and install the packages and Ansible:
+`wsl -d Ubuntu-24.04 --cd ~`, then:
 
 ```bash
-sudo apt update
-sudo apt upgrade -y
+sudo apt update && sudo apt upgrade -y
 sudo apt install -y git python3-pip python3-venv sshpass pipx
 pipx install --include-deps ansible
-exit
+exit   # ~/.local/bin enters PATH at the next login
 ```
 
-Ansible is installed with `pipx` here for the same reason as on a Linux control
-node: the `ansible` package shipped by the distribution is usually older than
-the 2.20 required by the roles.
+Open the shell again and check `ansible --version` (core 2.20 or newer). Clone the
+repository inside the Linux file system (`~/...`), not under `/mnt/c/`: much faster.
 
-`pipx` puts the commands in `~/.local/bin`, which the login shell adds to
-`PATH` only if the directory already exists — hence the `exit`. Open the shell
-again and check:
-
-```powershell
-wsl -d Ubuntu-24.04 --cd ~
-```
-
-```bash
-ansible --version   # must report core 2.20 or newer
-```
-
-From this point on, you can clone the repository and run playbooks directly from the Ubuntu shell.
-
-#### Troubleshooting: Ubuntu is not in the Start menu
-
-The Start menu entry (`%APPDATA%\Microsoft\Windows\Start Menu\Ubuntu-24.04.lnk`)
-and the Windows Terminal profile are created only when the distribution is
-registered, and only for the user who registered it. Neither is needed —
-`wsl -d Ubuntu-24.04` opens the same shell — but a missing entry tells where
-the installation stopped:
-
-```powershell
-wsl --version         # "not installed"               -> step 1 did not complete
-wsl --list --verbose  # "no installed distributions"  -> run step 2 again
-```
-
-> **Performance tip:** Ensure you clone the repository inside the native Linux file system (for example, in your home `~/Projects/`) and not on the Windows drive (under `/mnt/c/`). Linux file operations are significantly faster if they stay within the WSL2 virtual disk.
+If Ubuntu is missing from the Start menu (not needed: `wsl -d Ubuntu-24.04` opens the
+same shell), `wsl --version` saying "not installed" means step 1 did not complete, `wsl
+--list --verbose` saying "no installed distributions" means rerun step 2.
 
 ---
 
 ## Preparing the Managed Hosts (Windows 11 Pro)
 
-To allow Ansible to manage the Windows 11 Pro workstations, the operating system must be prepared by enabling remote access and creating a maintenance user.
+From an administrator PowerShell on each PC:
 
-### 1. Create the local administrative account
+1. A local administrator account for Ansible, `maint` by default (`ansible_user`), not a
+   Microsoft account; its password is `ansible_vault_password` of the vault.
+2. OpenSSH Server, started automatically, with PowerShell as its shell:
 
-Create a local account named `maint` (or a name of your choice) that Ansible will use to connect and execute operations:
-1. Open **Settings** > **Accounts** > **Other users**.
-2. Add a new local account without using a Microsoft account.
-3. Assign the **Administrator** account type to the new user.
+   ```powershell
+   Add-WindowsCapability -Online -Name OpenSSH.Server~~~~0.0.1.0
+   Set-Service -Name sshd -StartupType Automatic
+   Start-Service sshd
+   New-ItemProperty -Path "HKLM:\SOFTWARE\OpenSSH" -Name DefaultShell -PropertyType String -Force `
+       -Value "C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe"
+   ```
 
-> **Note:** This account's password will be the same one configured in the `vault.yaml` file (see the *Getting Started* section).
+3. Port 22 open: the capability creates the firewall rule "OpenSSH SSH Server (sshd)".
 
-### 2. Install and configure OpenSSH Server
-
-Ansible connects to Windows via SSH using PowerShell as the remote shell.
-
-1. Open **Settings** > **System** > **Optional features**.
-2. Click on **View features**, search for "OpenSSH Server" and install it.
-3. Open **Services** (`services.msc`), search for **OpenSSH SSH Server**.
-4. Set the startup type to **Automatic** and start the service.
-
-Alternatively, from a PowerShell terminal (Run as Administrator):
-
-```powershell
-# Install OpenSSH Server
-Add-WindowsCapability -Online -Name OpenSSH.Server~~~~0.0.1.0
-
-# Start the service
-Start-Service sshd
-
-# Configure automatic startup
-Set-Service -Name sshd -StartupType 'Automatic'
-```
-
-### 3. Set PowerShell as the default shell for SSH
-
-Run this command in PowerShell (as Administrator) to instruct the OpenSSH server to use PowerShell instead of the command prompt (`cmd.exe`) when Ansible connects:
-
-```powershell
-New-ItemProperty -Path "HKLM:\SOFTWARE\OpenSSH" -Name DefaultShell -Value "C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe" -PropertyType String -Force
-```
-
-### 4. Configure the Firewall
-
-Ensure that port 22 (SSH) is open in the Windows firewall. The OpenSSH installation should have already created a rule named "OpenSSH SSH Server (sshd)".
+The test VMs get the same through `tests/vm_build/setup.ps1.j2` ([Test VMs](test-vms.md)).
 
 ---
 
@@ -274,49 +159,37 @@ git clone https://github.com/lineadicomando/ansible-win_edulab.git
 cd ansible-win_edulab
 ```
 
-### 2. Create the vault password file
+### 2. Vault password file and vault
 
 `ansible.cfg` reads the vault password from `.ansible-vault-pass.txt` (gitignored):
 
 ```bash
-$EDITOR .ansible-vault-pass.txt
-chmod 600 .ansible-vault-pass.txt
+$EDITOR .ansible-vault-pass.txt && chmod 600 .ansible-vault-pass.txt
+cp inventories/school/group_vars/all/vault.yaml.example inventories/school/group_vars/all/vault.yaml
+$EDITOR inventories/school/group_vars/all/vault.yaml
+ansible-vault encrypt inventories/school/group_vars/all/vault.yaml   # later: ansible-vault edit
 ```
-
-### 3. Create and encrypt the vault file
-
-Copy the provided template to define the credentials:
-
-```bash
-cp inventories/school/group_vars/all/vault.yaml.example \
-   inventories/school/group_vars/all/vault.yaml
-
-# Edit vault.yaml with the real credentials (e.g., the "maint" user), then encrypt it:
-ansible-vault encrypt inventories/school/group_vars/all/vault.yaml
-
-# To edit the vault later:
-ansible-vault edit inventories/school/group_vars/all/vault.yaml
-```
-
-Variables in `vault.yaml`:
 
 | Variable | Description |
 |---|---|
-| `ansible_vault_password` | SSH password for the `maint` user |
-| `ansible_vault_become_password` | sudo password (usually the same as the SSH password) |
-| `win_workman_domain_admin_password` | Password of the domain account that joins the PCs (only if they join an AD domain) |
+| `ansible_vault_password` | SSH password of `ansible_user` (`maint`) |
+| `ansible_vault_become_password` | sudo password (usually the same) |
+| `win_workman_domain_admin_password` | domain account that joins the PCs (AD only) |
 
-### 4. Install Ansible collections
+### 3. Install the collections
 
 ```bash
-ansible-galaxy collection install -r requirements.yaml -p .
+ansible-galaxy collection install -r requirements.yaml -p .         # win_workman, at the pinned tag
+ansible-galaxy collection install -r tests/requirements.yaml -p .   # domain tests only (Samba DC)
 ```
 
-The collection is installed from the tag pinned in `requirements.yaml` into `./ansible_collections/` (gitignored).
+They land in `./ansible_collections/` (gitignored). `ansible-galaxy` skips a collection
+already present: after a pin changes, add `--force`.
 
-### 5. Customize the inventory
+### 4. Customize the inventory
 
-Edit `inventories/school/hosts.yaml` with the actual addresses of the machines in your lab. The group names matter, as each playbook is associated with a specific default group.
+Edit `inventories/school/hosts.yaml` with the lab's machines. Group names matter: each
+playbook has a default group.
 
 ```yaml
 all:
@@ -335,31 +208,31 @@ all:
         student01:
           ansible_host: <student1-IP>
           ansible_mac: <student1-MAC>
-        student02:
-          ansible_host: <student2-IP>
-          ansible_mac: <student2-MAC>
     lab_cad:         # one group per lab, listing its PCs directly
-      hosts: { teacher:, student01:, student02: }
-    lab_coding:
-      hosts: { teacher:, student01:, student02: }
-    win_managed:     # every managed Windows PC: default target for many playbooks,
+      hosts: { teacher:, student01: }
+    win_managed:     # every managed Windows PC: default target of many playbooks,
       children:      # and holder of the SSH/PowerShell connection settings
         lab_cad:
-        lab_coding:
 ```
 
-Each host is declared once, with its address, under `servers`, `teachers` or `students`. The lab groups name the PCs that belong to each lab, and `win_managed` is built from the labs. An inventory that holds a single lab can build `win_managed` from `teachers` and `students` instead. The group was called `lab_win` in earlier versions: playbooks and MCP tools still fall back to that name when an inventory has no `win_managed`.
+Each host is declared once, with its address, under `servers`, `teachers` or `students`;
+lab groups only name PCs, and `win_managed` is built from the labs (a single-lab
+inventory may build it from `teachers` and `students`). The old name `lab_win` is still
+used as a fallback when an inventory has no `win_managed`. Inventory layout: skill
+`win-edulab-inventory`.
 
-Also, edit `inventories/school/group_vars/all/vars.yaml` to define the SSH key path and collection-level settings.
+Then set the SSH key path and collection settings in
+`inventories/school/group_vars/all/vars.yaml`.
 
-> **Security Note:** The default configuration in `ansible_ssh_common_args` disables host key verification to ease use in an isolated lab network. The same file indicates the strict alternative for non-isolated environments. Keep `ServerAliveInterval` and `ServerAliveCountMax` in any variant: they let the SSH client notice a connection that a rebooting host dropped without closing it.
+> **Security:** `ansible_ssh_common_args` disables host key verification for an isolated
+> lab network; the same file shows the strict alternative. Keep `ServerAliveInterval`
+> and `ServerAliveCountMax` in any variant: they detect a connection a rebooting host
+> dropped without closing.
 
-### 6. Active Directory domain (Optional)
+### 5. Active Directory domain (optional)
 
-If the PCs join an Active Directory domain, describe it with the variables of the
-`domain` role of win_workman in `inventories/school/group_vars/all/vars.yaml`; the
-password goes in `vault.yaml`. Any AD DC will do (Samba, Windows Server, an existing
-school domain): this project does not build or manage it.
+Describe the domain with the `domain` role variables in `group_vars/all/vars.yaml` (the
+password in `vault.yaml`). Any AD DC works; this project does not build one.
 
 ```yaml
 win_workman_domain_name: school.internal      # DNS name of the domain
@@ -368,16 +241,6 @@ win_workman_domain_dns_servers:               # the DCs: set on the PCs before j
   - <DC-IP>
 ```
 
-Then join the PCs with `ansible-playbook playbooks/domain_join.yaml`. To build a
-Samba AD DC on Debian, see [cockpit-samba-dc](https://github.com/lineadicomando/cockpit-samba-dc);
-the test VMs use it (`tests/requirements.yaml`, see [Test VMs](test-vms.md)).
-
----
-
-## Updating Collections
-
-Since `ansible-galaxy` does not reinstall a collection if it is already present, updating repositories from Git sources requires forcing the operation with the `--force` flag:
-
-```bash
-ansible-galaxy collection install -r requirements.yaml -p . --force
-```
+Join the PCs with `ansible-playbook playbooks/domain_join.yaml`. A Samba AD DC on Debian:
+[cockpit-samba-dc](https://github.com/lineadicomando/cockpit-samba-dc), also the
+fixture of the test VMs (`tests/requirements.yaml`).

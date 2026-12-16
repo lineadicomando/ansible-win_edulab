@@ -3,111 +3,50 @@ name: win-edulab-inventory
 description: Use when reading, writing, or debugging inventory files for this project — covers multi-lab layout, group hierarchy, host_vars, group_vars split, and file naming conventions
 ---
 
-# Inventories — win-edulab project
+# Inventories — win-edulab
 
-## Conventions
+- `.yaml`, never `.yml`. Default `inventories/school/hosts.yaml` (`ansible.cfg`); others:
+  `-i inventories/<name>/hosts.yaml`, or `inventory=<name>` via MCP.
+- Only `school` is tracked (`.gitignore`: `inventories/*`, `!inventories/school`): the
+  example and the home of the test VMs. Site inventories live where labs are operated
+  (cockpit-fleet), never here; a throwaway one for a test is fine.
+- Kinds: `school`; one lab per inventory (`<site>_<lab>`); a classroom inventory
+  (`<site>_aule`: flat `aule` group of classroom PCs, no teachers/students, per-host
+  `ansible_user`).
 
-- All YAML files use the **`.yaml`** extension (never `.yml`)
-- Default inventory is `inventories/school/hosts.yaml` (set in `ansible.cfg`)
-- For any other lab always pass `-i inventories/<lab>/hosts.yaml` or `inventory=<lab>` via MCP
-
----
-
-## Available labs
-
-| Inventory | Description |
-|-----------|-------------|
-| `school`        | Default lab — local dev/test environment |
-| `<site>_<lab>`  | Site inventories, one per lab (e.g. `siteA_info`, `siteA_ling`), kept by each site where its labs are operated (for example in cockpit-fleet) |
-| `<site>_aule`   | Classroom PCs, not a lab: flat `aule` group, no teachers/students split, per-host `ansible_user` |
-
-Only `school` is tracked by git; `.gitignore` excludes `inventories/*` and re-includes it.
-Site inventories are never committed. A development checkout needs only `school`, plus throwaway inventories for a test.
-
----
-
-## Structure of each inventory
+## Layout
 
 ```
-inventories/<lab>/
-├── hosts.yaml                          # hosts and groups
+inventories/<name>/
+├── hosts.yaml
 ├── group_vars/
-│   ├── all/
-│   │   ├── vars.yaml                   # plaintext variables (shared across all hosts)
-│   │   ├── vault.yaml                  # secrets encrypted with Ansible Vault
-│   │   └── test_vms.yaml               # school only: test VM build settings
-│   ├── teachers/
-│   │   └── vars.yaml                   # variables specific to teacher PCs
-│   ├── students/
-│   │   └── vars.yaml                   # variables specific to student PCs
-│   ├── win_managed/
-│   │   └── vars.yaml                   # SSH/PowerShell connection settings for the Windows PCs
-│   └── samba_dc/vars.yaml              # school only: the test DC fixture
-└── host_vars/
-    └── <HOSTNAME>.yaml                 # per-host overrides (school: dc01.yaml)
+│   ├── all/vars.yaml           # plaintext, shared
+│   ├── all/vault.yaml          # secrets, encrypted (gitignored; template vault.yaml.example)
+│   ├── all/test_vms.yaml       # school only: test VM build settings
+│   ├── win_managed/vars.yaml   # connection: ssh, powershell, remote_tmp
+│   ├── teachers/vars.yaml      # win_workman_veyon_master: true, win_workman_veyon_labs: [win_managed]
+│   ├── students/vars.yaml      # win_workman_veyon_master: false
+│   └── samba_dc/vars.yaml      # school only: the test DC fixture
+└── host_vars/<HOST>.yaml       # per-host overrides (school: dc01.yaml)
 ```
 
----
+## Groups
 
-## Group hierarchy in hosts.yaml
+| Kind | Groups | Rule |
+|---|---|---|
+| Role | `servers`, `teachers`, `students` | what the machine is; each host declared **once**, here, with `ansible_host`, `ansible_mac` (wol, veyon) and, for a test VM, `libvirt_domain` |
+| Vertical | `lab_cad`, `lab_coding` | which lab; list hosts directly (school's two Windows VMs are in both) |
+| Transversal | `win_managed` | every managed Windows PC; built with `children`, never by repeating hosts; carries the connection settings; default target of the playbooks and `run_tasks` |
+| Fixture | `samba_dc` | school only: dc01 again, for `tests/samba_dc*.yaml` |
 
-```yaml
-all:
-  children:
-    servers:          # Linux servers (dc01)
-    teachers:         # teacher PC(s)
-    students:         # student PCs
-    lab_cad:          # vertical: the PCs of the CAD lab, listed directly
-    lab_coding:       # vertical: the PCs of the coding lab, listed directly
-    win_managed:      # transversal: every managed Windows PC, built from other groups
-    samba_dc:         # school only: the test DC again (dc01), for tests/samba_dc*.yaml
-```
+`win_managed` children: the lab groups in `school`; `teachers` + `students` in a
+one-lab inventory; in a classroom inventory it lists the ready PCs directly (a PC left
+out has no connection settings and is treated as POSIX). Old name `lab_win`: playbooks
+and MCP tools fall back to it when `win_managed` is missing. No version groups (the
+old `windows11` moved to `group_vars/win_managed`) unless a play needs one. A child
+group's variables win over its parents'.
 
-Three kinds of group, each answering a different question:
-
-- **Role** (`servers`, `teachers`, `students`) — what the machine is. Hosts are declared
-  here, once, with `ansible_host` and `ansible_mac`.
-- **Vertical** (`lab_cad`, `lab_coding`) — which lab the PC sits in. They list hosts
-  directly; real labs rarely share machines.
-- **Transversal** (`win_managed`) — every Windows PC that Ansible manages, wherever it
-  sits: a lab, a classroom, an office. Built with `children`, never by repeating hosts. It
-  carries the connection settings and is the default target of the playbooks and of
-  `run_tasks`. It was called `lab_win` until the project reached PCs outside the labs;
-  playbooks and MCP tools still fall back to that name in an inventory that lacks
-  `win_managed`.
-
-`school` builds `win_managed` from the labs:
-
-```yaml
-win_managed:
-  children:
-    lab_cad:
-    lab_coding:
-```
-
-The site inventories hold one lab each, so they have no vertical groups and build it
-from the roles:
-
-```yaml
-win_managed:
-  children:
-    teachers:
-    students:
-```
-
-A classroom inventory (`<site>_aule`) holds classroom PCs, not a lab: no roles, and `win_managed` lists directly
-the PCs that are ready for Ansible. A PC left out of it has no connection settings and is
-treated as a POSIX host. There is no `windows11` group any more: its variables moved to
-`group_vars/win_managed`. Add a version group only where a play really needs one.
-
-Variables set on a child group win over those of its parents, so `teachers`/`students`
-(or the lab groups) override `win_managed` on a clash.
-
----
-
-## Required variables per host
-
-Defined in `group_vars/all/vars.yaml`:
+## `group_vars/all/vars.yaml`
 
 ```yaml
 ansible_user: maint
@@ -115,75 +54,32 @@ ansible_password: "{{ ansible_vault_password }}"
 ansible_become_password: "{{ ansible_vault_become_password }}"
 ansible_domain: "<domain>"
 ansible_subnet: <lab subnet>
-ansible_broadcast: <broadcast address>              # wol
-ansible_ssh_private_key_file: ~/.ssh/id_ed25519      # used by ssh -i
-ansible_ssh_pub_key_path: ~/.ssh/id_ed25519.pub      # written to the hosts by openssh and win_iso
-ansible_ssh_common_args: "-o StrictHostKeyChecking=no ... -o ServerAliveInterval=15 -o ServerAliveCountMax=4"
+ansible_broadcast: <broadcast>                   # wol
+ansible_ssh_private_key_file: ~/.ssh/id_ed25519  # checked by mcp/preflight.py
+ansible_ssh_pub_key_path: ~/.ssh/id_ed25519.pub  # copied to hosts (openssh) and ISO (win_iso)
+ansible_ssh_common_args: >-
+  -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o UpdateHostKeys=no
+  -o LogLevel=ERROR -o ServerAliveInterval=15 -o ServerAliveCountMax=4
+win_workman_restart_timeout: 600
+win_workman_domain_name: <domain>                # domain_join; admin password in the vault
+win_workman_domain_admin_user: <user>
+win_workman_domain_dns_servers: [<DC address>]
 ```
 
-Keep `ServerAliveInterval`/`ServerAliveCountMax` in every inventory: a Windows host that
-reboots after servicing can drop an SSH connection without closing it, and without
-keepalives the controller waits on it forever. `pkg_utils` `restart` (v0.18.0) watches
-the shutdown from the controller and bounds every remote command, but any other task can
-still be caught by such a drop.
+- Keep `ServerAliveInterval`/`ServerAliveCountMax` everywhere: a Windows host rebooting
+  after servicing can drop the connection without closing it, and the run would hang.
+- `ansible_ssh_pub_key_path` must be the `.pub` file: it is written to every PC.
+- `win_workman_restart_timeout` is the wait after the reboot only (raise for slow boots
+  after updates); the shutdown has `win_workman_restart_shutdown_timeout`, stuck
+  servicing `win_workman_restart_stuck_minutes`.
+- Secrets only in the vault: referenced (`{{ ansible_vault_password }}`) or defined
+  there (`win_workman_domain_admin_password`). Skill **win-edulab-vault**.
 
-`win_workman_restart_timeout` is only the wait after the reboot, until the host is ready:
-raise it for slow boots after updates. The shutdown has its own bound
-(`win_workman_restart_shutdown_timeout`), and one held by stuck servicing fails after
-`win_workman_restart_stuck_minutes`.
+## Adding
 
-Keep the two key variables apart: `ansible_ssh_pub_key_path` is copied into
-`administrators_authorized_keys` on the hosts (role `openssh`) and into the
-installation ISO (role `win_iso`). Pointing it at the private key, or passing the
-key with `-i` in `ansible_ssh_common_args`, puts the private key on every PC.
-
-Sensitive values are always in the vault, never in plaintext in `vars.yaml`: referenced
-from it (`ansible_password: "{{ ansible_vault_password }}"`) or defined there directly
-(`win_workman_domain_admin_password`).
-
----
-
-## Group-specific variables
-
-`group_vars/teachers/vars.yaml`:
-```yaml
-win_workman_veyon_master: true
-win_workman_veyon_labs:
-  - win_managed
-```
-
-`group_vars/students/vars.yaml`:
-```yaml
-win_workman_veyon_master: false
-```
-
----
-
-## Adding a new host
-
-1. Add it to `hosts.yaml` in the right group with `ansible_host` and `ansible_mac`
-2. In an inventory with vertical groups, name it in its lab group too. `win_managed` picks it up through `children`
-3. If needed, create `host_vars/<HOSTNAME>.yaml` for host-specific overrides
-
-```yaml
-# hosts.yaml — example: adding a student
-students:
-  hosts:
-    student03:
-      ansible_host: <IP in the lab subnet>   # see ansible_subnet in group_vars/all
-      ansible_mac: <NIC MAC, needed by wol>
-lab_coding:           # only where the inventory has lab groups
-  hosts:
-    student03:
-```
-
----
-
-## Adding a new inventory (new lab)
-
-Copy the structure from an existing inventory and adapt:
-1. `hosts.yaml` — real IPs and MACs for the machines
-2. `group_vars/all/vars.yaml` — lab-specific variables (e.g. browser URL)
-3. `group_vars/all/vault.yaml` — encrypt passwords with `ansible-vault encrypt <file>`
-
-See the **win-edulab-vault** skill for secret management.
+- **Host**: one entry under its role group (`ansible_host`, `ansible_mac`), plus its lab
+  group where the inventory has them; `win_managed` follows via `children`.
+  `host_vars/<HOST>.yaml` only for overrides.
+- **Inventory**: copy `school` (minus `test_vms.yaml`, `samba_dc`, `libvirt_domain`),
+  set real addresses and MACs, adapt `group_vars/all/vars.yaml`, create the vault.
+  Setup steps: `docs/installation.md`.
