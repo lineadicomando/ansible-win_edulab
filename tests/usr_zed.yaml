@@ -7,13 +7,16 @@
 #
 # Builds the domain environment first (samba_dc.yaml: baseline revert, DC,
 # test users, join), for that host alone, then on it:
-#   1. policy: Students present, student-bob absent (user rule beats group)
+#   1. policy at an older version (usr_test_old_schema): Students present,
+#      student-bob absent (user rule beats group)
 #   2. first logon of student-alice, who never logged on: installs at logon
-#   3. usr-info: alice installed, bob excluded and never installed
-#   4. usr-apply for the group reaches alice, logged on
-#   5. usr-off on a policy from before a version bump keeps its version, and
+#   3. usr-info: alice has the older version, bob excluded and never installed
+#   4. upgrade: usr-on with the role's version stages it alone, usr-apply
+#      installs it for alice over the older one
+#   5. usr-apply for the group again: nothing to do
+#   6. usr-off on a policy from before a version bump keeps its version, and
 #      usr-apply for alice uninstalls now, with the arguments as one string
-#   6. usr-purge and autologon off: nothing left on disk
+#   7. usr-purge and autologon off: nothing left on disk
 # Every step asserts its outcome, so a green run is a passing test.
 
 - name: Build domain environment
@@ -29,11 +32,29 @@
     usr_test_user: student-alice
     usr_test_excluded: student-bob
     usr_test_group: Students
+    # An older release than the role's, to test the upgrade: keep it below
+    # roles/zed/vars/main.yaml of the collection (same schema, older file).
+    usr_test_old_version: "1.29.3"
+    usr_test_old_schema:
+      name: Zed
+      role: lineadicomando.win_workman.zed
+      default_action: usr
+      usr:
+        setup_file: "Zed-x86_64-{{ usr_test_old_version }}.exe"
+        version: "{{ usr_test_old_version }}"
+        uninstall_key: "{2DB0DA96-CA55-49BB-AF4F-64AF36A86712}_is1"
+        install_args: [/VERYSILENT, /SUPPRESSMSGBOXES, /NORESTART]
+        uninstall_args: [/VERYSILENT, /SUPPRESSMSGBOXES, /NORESTART]
+      files:
+        - filename: "Zed-x86_64-{{ usr_test_old_version }}.exe"
+          url: "https://github.com/zed-industries/zed/releases/download/v{{ usr_test_old_version }}/Zed-x86_64.exe"
+          checksum: sha256:f857495c6cdc4d74fb9bcda9ff5a23aebe1cc88e7aa10af13cfde5f45232b554
   tasks:
-    - name: Policy for the group, with one member excluded
+    - name: Policy for the group at the older version, with one member excluded
       ansible.builtin.include_role:
         name: lineadicomando.win_workman.dispatcher
       vars:
+        win_workman_zed_schema: "{{ usr_test_old_schema }}"
         win_workman_tasks:
           - "zed-usr-on-{{ usr_test_group }}"
           - "zed-usr-on-{{ usr_test_group }}"
@@ -96,7 +117,7 @@
         that:
           - _alice | length == 1
           - _alice[0].logged_on | bool
-          - _alice[0].installed_version is not none
+          - _alice[0].installed_version == usr_test_old_version
           - _alice[0].receipt.Result == 'ok'
           - _bob | selectattr('installed_version', 'ne', none) | list | length == 0
       vars:
@@ -107,6 +128,50 @@
         _bob_sids: >-
           {{ win_workman_usr_info.result.policy.targets
              | selectattr('name', 'equalto', usr_test_excluded) | map(attribute='sid') | list }}
+
+    - name: Stage the role's version, as after a bump of the collection
+      ansible.builtin.include_role:
+        name: lineadicomando.win_workman.dispatcher
+      vars:
+        win_workman_tasks:
+          - "zed-usr-on-{{ usr_test_group }}"
+          - "zed-usr-apply-{{ usr_test_group }}"
+
+    - name: Read the staged payloads and the state after the upgrade
+      ansible.builtin.include_role:
+        name: lineadicomando.win_workman.dispatcher
+      vars:
+        win_workman_tasks:
+          - zed-usr-info
+
+    - name: List the staged payload directories
+      ansible.windows.win_powershell:
+        script: |
+          $Ansible.Changed = $false
+          $Ansible.Result = @(Get-ChildItem -LiteralPath C:\ProgramData\win_workman\usr\payload\zed -Directory -ErrorAction SilentlyContinue | ForEach-Object Name)
+      register: usr_test_payloads
+
+    - name: Assert the upgrade to the role's version
+      ansible.builtin.assert:
+        that:
+          - _policy.version != usr_test_old_version
+          - usr_test_payloads.result == [_policy.version]
+          - _upgrade | length == 1
+          - _upgrade[0].finished | bool
+          - _upgrade[0].outcome.State == 'present'
+          - _upgrade[0].outcome.Changed == 'True'
+          - _alice[0].installed_version == _policy.version
+          - _alice[0].receipt.Result == 'ok'
+          - _alice[0].receipt.Version == _policy.version
+        fail_msg: >-
+          payloads {{ usr_test_payloads.result }}, outcome {{ _upgrade }},
+          alice {{ _alice }}
+      vars:
+        _policy: "{{ win_workman_usr_info.result.policy }}"
+        _upgrade: "{{ win_workman_usr_apply_result.result.users | selectattr('targeted') | list }}"
+        _alice: >-
+          {{ win_workman_usr_info.result.users
+             | selectattr('user', 'match', '(?i)^' ~ usr_test_domain ~ '.' ~ usr_test_user ~ '$') | list }}
 
     - name: Apply the policy now for the group
       ansible.builtin.include_role:
