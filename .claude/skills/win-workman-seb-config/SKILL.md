@@ -21,7 +21,7 @@ Installed version: see `roles/seb/vars/main.yaml` in the collection.
 | `seb-off` | Uninstall |
 | `seb-deploy` | Render `win_workman_seb_client_settings` and write it to the target |
 | `seb-undeploy` | Remove the deployed `.seb` file |
-| `seb-config_key` | Experimental: SHA-256 of the generated `.seb` (`run_once`); usually differs from SEB's own Config Key, cross-check in SEB Config Tool |
+| `seb-config_key` | SEB Config Key of the settings (`run_once`), as SEB and Moodle derive it (from v0.29.0; before, a hash of the file that did not match) |
 
 | Variable | Default |
 |----------|---------|
