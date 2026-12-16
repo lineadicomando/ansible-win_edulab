@@ -1,6 +1,6 @@
 ---
 name: win-edulab-vm-gui
-description: Use when testing or developing on a test VM through its console, as a user sitting at the PC would — screenshots, clicks, typing, graphical logon as maint, a student or a teacher, PowerShell in a desktop session — through tools/vm/vmgui.py from the hypervisor, with nothing installed in the guest. An ordinary test channel beside SSH/MCP, for checking what a role does on screen and in a user session, trying changes interactively, and any VM state SSH cannot serve (setup, logon screen, SSH down)
+description: Use when testing or developing on a test VM through its console, an ordinary channel beside SSH/MCP — screenshots, keys, mouse, graphical logon as maint or a test user, PowerShell in a desktop session, a VM SSH cannot reach — via tools/vm/vmgui.py
 ---
 
 # Testing on a test VM through its console

@@ -4,7 +4,7 @@ Each playbook in `playbooks/` does one thing, so that it can be a step of a
 cockpit-fleet workflow, and runs the same from the command line and through
 the `run_playbook` MCP tool.
 `maintenance.yaml` is the exception: it chains a whole maintenance in one run,
-for the command line.
+for the command line and MCP.
 
 ```bash
 ansible-playbook playbooks/<name>.yaml [-i inventories/<lab>/hosts.yaml] [-l <host|group>] [-e target_hosts=<group>]
@@ -13,7 +13,8 @@ ansible-playbook playbooks/<name>.yaml [-i inventories/<lab>/hosts.yaml] [-l <ho
 ## Conventions
 
 **Target.** A playbook runs on `win_managed` (`lab_win` in an inventory that
-still has the old name) unless its header names another group. `-e
+still has the old name) unless its `hosts:` names another group (`lab_cad`,
+`lab_coding`, `seb_classroom`). `-e
 target_hosts=<group|host>` replaces it, `-l` narrows it, as does the limit of a
 cockpit-fleet template. Inside a workflow, a step runs on the hosts the step
 before it passed on (`wf_hosts`).
@@ -87,7 +88,7 @@ in `wf_failed` with what Windows was doing.
 | **Power and reachability** | | |
 | `wol.yaml` | `wol`, then the gate | `win_workman_wol_timeout`, `wf_connect_timeout` |
 | `maint_restart.yaml` | `restart`, `restart-if-pending` or `restart-settle` | `restart_when` (always, pending, settle), `win_workman_restart_settle_timeout` |
-| `shutdown.yaml` | `shutdown` | |
+| `shutdown.yaml` | `shutdown` | `win_workman_shutdown_wait`, `_wait_timeout` |
 | **Maintenance** | | |
 | `maint_lock.yaml` | `lock` | `win_workman_mode_title`, `_text`, `_force_logoff` |
 | `maint_unlock.yaml` | `lock-off`, on `wf_locked` | `wf_connect_timeout` |
@@ -95,12 +96,12 @@ in `wf_failed` with what Windows was doing.
 | `maint_wim_scan.yaml` | `wim-scan`, failing a PC whose scan outlasts the limit, with what held it back | `win_workman_wim_scan_fail_on_repairable`, `win_workman_wim_timeout` |
 | `maint_wim_repair.yaml` | `wim-repair`, after Windows has finished its own servicing, restarting first when a reboot is pending | `win_workman_wim_repair_source`, `_limit_access`, `_edition`, `_servicing_wait`, `_timeout`, `win_workman_restart`; `wim_repair_image` |
 | `maint_sfc.yaml` | `sfc`, restarting before and after the scan when needed; failing a PC whose scan outlasts the limit, with what held it back | `win_workman_restart`, `win_workman_sfc_timeout` |
-| `maint_optimize.yaml` | `optimize` | `win_workman_optimize_defrag` |
-| `maintenance.yaml` | `restart-settle`, `lock`, `chkdsk`, `wim-scan`, `sfc`, `optimize` in one run, then always `lock-off`, `restart` (no `wim-repair`) | |
+| `maint_optimize.yaml` | `optimize` | `win_workman_optimize_defrag`, `win_workman_optimize_volumes` |
+| `maintenance.yaml` | `wol`, `restart-settle`, `lock`, `chkdsk`, `wim-scan`, `sfc`, `optimize` in one run, then always `lock-off`, `restart` (no `wim-repair`) | |
 | **Windows Update** | | |
 | `wu_scan.yaml` | `wu-scan` | |
-| `wu_run.yaml` | `wu-run-<profile>`, trying a round again when Windows was installing the same updates or a download timed out | `wu_profile` (security, full, upgrades, cat-…), `win_workman_wu_unpause`, `win_workman_wu_retries`, … |
-| `wu_optional.yaml` | `wu-run-optional-<categories>` | `wu_categories` (upgrades, updates, drivers) |
+| `wu_run.yaml` | `wu-run-<profile>`, trying a round again when Windows was installing the same updates or a download timed out | `wu_profile` (security, full, upgrades, cat-…), `win_workman_wu_unpause`, `win_workman_wu_retries`, `_max_rounds`, `_reboot_timeout`, `_busy_timeout`, `win_workman_restart` |
+| `wu_optional.yaml` | `wu-run-optional-<categories>` | `wu_categories` (upgrades, updates, drivers), `win_workman_wu_optional_timeout` |
 | `wu_pause.yaml` | `wu-max_pause_days-…`, `wu-pause-…` | `wu_pause_for`, `wu_max_pause_days` |
 | `wu_resume.yaml` | `wu-resume` | |
 | `wu_sync_ui.yaml` | `wu-sync_ui` | |
@@ -226,8 +227,9 @@ the two.
 
 ### `maintenance.yaml` — Routine maintenance in one run
 
-Wakes the workstations, logs users off and locks the logon screen with a
-maintenance notice, restarts those with a reboot pending, then runs CHKDSK,
+Wakes the workstations, restarts those with a reboot pending once Windows servicing is
+idle (`restart-settle`), logs users off and locks the logon screen with a maintenance
+notice, then runs CHKDSK,
 the component store scan (DISM ScanHealth), SFC and disk optimization. It does
 not run Windows Update.
 
@@ -329,7 +331,8 @@ win_workman_uup_wim_root: "{{ fleet_store }}/uup_wim"
 ```
 
 Give the build a limit naming the host set apart, and survey: `uup_wim_host`,
-`win_workman_uup_wim_build` (text), `uup_wim_action` (choice). In the template of
+`win_workman_uup_wim_build` (text), `uup_wim_action` (choice), optionally
+`win_workman_uup_wim_lang` (default `it-it`) and `_edition` (`professional`). In the template of
 the repair, leave `win_workman_wim_repair_source` out of the survey when
 `wim_repair_image` is in it: an extra var, even empty, wins (the play checks). For an ISO
 (in `win_iso` of the store) `win_workman_wim_repair_edition` (text) may join the survey.
@@ -339,7 +342,8 @@ Remove the image from the store when the PCs are repaired: 7 GB.
 
 Wrapper of the `win_iso` role of win_workman (its doc,
 `docs/roles/management/win_iso.md` in the collection, covers every variable).
-From a Microsoft ISO put by hand in `/srv/ansible/storage/win_iso`, it builds an
+From a Microsoft ISO put by hand in `win_workman_win_iso_root` (default: `win_iso` under
+`win_workman_storage_path`), it builds an
 ISO that installs unattended, keeps only Home, Pro, Education and Pro Education,
 creates the local administrator of the inventory (`ansible_user`,
 `ansible_password` from the vault) and has OpenSSH Server answering from the
@@ -364,7 +368,7 @@ ansible-playbook playbooks/win_iso_build.yaml \
 ansible-playbook playbooks/win_iso_build.yaml -e win_iso_host=teacher -e win_workman_win_iso_ssh=dism \
   -e win_workman_win_iso_source=Windows11_Client_x64_it-it_26300_9457.iso \
   -e win_workman_win_iso_fod_source=26100.1.240331-1435.ge_release_amd64fre_CLIENT_LOF_PACKAGES_OEM.iso
-# The editions of an ISO, without building anything
+# The editions of an ISO, without building anything (win_iso_action: build, the default, or info)
 ansible-playbook playbooks/win_iso_build.yaml -e win_iso_action=info -e win_workman_win_iso_source=<iso>
 ```
 

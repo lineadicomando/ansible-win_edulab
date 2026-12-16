@@ -10,7 +10,7 @@ The skills located in `.claude/skills/` are loaded by Claude Code when a user's 
 |---|---|
 | `win-edulab-mcp` | Operating the MCP servers, long runs in the background |
 | `win-edulab-inventory` | Multi-lab inventory layout and conventions |
-| `win-edulab-playbook` | Writing playbooks; `playbooks/` vs `tests/` vs `local/` |
+| `win-edulab-playbook` | Writing playbooks; `playbooks/` vs `tests/` |
 | `win-edulab-vault` | Vault secrets: location, naming, encrypt/decrypt |
 | `win-edulab-test-vms` | Building, starting, reverting and snapshotting the test VMs |
 | `win-edulab-vm-gui` | Testing and developing on a test VM through its console: screenshots, keys, mouse, graphical logon, PowerShell in a user session |

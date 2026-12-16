@@ -33,6 +33,7 @@ wakes them, runs, and asserts every step: a green run is a passing test.
 
 | File | What it tests | VMs |
 |---|---|---|
+| `wf_step/` | `ghost.yaml`, `run_step.yaml`: plays included by `wf_step.yaml` | — |
 | `wf_step.yaml` | The shared body of the playbooks as workflow steps: hosts that do not answer, hosts that fail, `wf_tolerant`, what is passed on; `maint_lock`, `maint_unlock` and `wf_report` on top of it | one Windows |
 | `deploy.yaml` | A deployment playbook (`-e pb=veyon`, `seb_classroom`, `lab_coding`, `lab_cad`) installs what it lists | `win_managed`, or `-e test_hosts=` |
 | `lock.yaml` | `lock`: on/off give back notice, last username setting, logon right and user list (logon screen restarted); repeated calls, fallback users, reset; about 40 minutes | one Windows |
@@ -118,11 +119,10 @@ Most tests start the same way, embedded, so no manual preparation is needed:
 3. Run the steps under test, each followed by its assert (`openssh-harden` first in
    those that drive a PC over SSH for long: `deploy`, `lock`, `web_lock`, `wf_step`, …)
 
-`shutdown_wait.yaml` and `samba_share.yaml` revert nothing; the domain tests revert
-through `samba_dc.yaml`.
-`usr_zed.yaml` gets them from `samba_dc.yaml`, which it imports; `samba_share.yaml`
-is the exception: it reverts nothing and runs on a domain that is already up, the
-one `samba_dc.yaml` or `usr_zed.yaml` left.
+Revert nothing, on purpose: `shutdown_wait.yaml`; `samba_share.yaml`,
+`samba_dc_users.yaml` alone and `w32time.yaml -e w32time_test=domain`, which run on the
+domain `samba_dc.yaml` or `usr_zed.yaml` left. `usr_zed.yaml` reverts through
+`samba_dc.yaml`, which it imports.
 
 To prepare a VM without running a test:
 

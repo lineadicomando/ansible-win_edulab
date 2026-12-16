@@ -32,13 +32,17 @@ The complete documentation for the project is divided into thematic sections in 
   host preparation, and Getting Started instructions for the lab setup.
 - **[Test VMs (QEMU/KVM)](docs/test-vms.md)**
   How to build the Windows and Debian test VMs, with the download links and the
-  licensing terms that apply to the Windows evaluation images.
+  licensing terms that apply to the Windows evaluation images; testing on them through
+  SSH and through the console (`tools/vm/vmgui.py`).
+- **[Tests](tests/README.md)**
+  The test playbooks, what each asserts and how to run them.
 - **[Available Playbooks](docs/playbooks.md)**
   Details, default targets, and usage examples for all available playbooks.
 - **[Architecture and Project Structure](docs/architecture.md)**
   Architecture diagram and full directory tree layout.
 - **[MCP and Claude Code Integration](docs/claude_code.md)**
-  List of Claude Code skills and an overview of the integrated MCP servers.
+  List of Claude Code skills, the skills for the assistant of cockpit-fleet
+  (`.fleet/skills/`) and an overview of the integrated MCP servers.
 - **[MCP Server Documentation](docs/mcp.md)**
   Comprehensive technical manual for installing, configuring, and using the tools provided by the MCP servers.
 

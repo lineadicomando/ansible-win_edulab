@@ -50,6 +50,7 @@ The organization of files and folders within the project is as follows:
 ├── ansible.cfg                         # Ansible configuration (default inventory: school)
 ├── requirements.yaml                   # Collection dependencies (git source)
 ├── .ansible-lint                       # Linting configuration
+├── .gitea/workflows/, .github/workflows/  # CI: lint (cmdln runs it; GitHub is the mirror)
 ├── .mcp.json.example                   # MCP server config template (copy to .mcp.json)
 ├── CLAUDE.md                           # Directives for the Claude Code agent
 ├── .claude/
@@ -62,12 +63,14 @@ The organization of files and folders within the project is as follows:
 │       ├── group_vars/
 │       │   ├── all/
 │       │   │   ├── vars.yaml           # Global variables, lab network and DC parameters
+│       │   │   ├── test_vms.yaml       # Sizes, network, locale of the test VMs
 │       │   │   ├── vault.yaml          # Encrypted secrets (gitignored)
 │       │   │   └── vault.yaml.example  # Template for vault.yaml
 │       │   ├── teachers/vars.yaml      # Veyon master flag and lab groups
 │       │   ├── students/vars.yaml      # Veyon client flag
-│       │   └── win_managed/vars.yaml       # SSH/PowerShell connection settings
-│       └── host_vars/
+│       │   ├── win_managed/vars.yaml   # SSH/PowerShell connection settings
+│       │   └── samba_dc/vars.yaml      # The test DC (Debian, Samba AD)
+│       └── host_vars/dc01.yaml
 ├── playbooks/                          # Shared, reusable playbooks (docs/playbooks.md)
 ├── local/                              # One-off playbooks and workstation files (gitignored)
 ├── mcp/

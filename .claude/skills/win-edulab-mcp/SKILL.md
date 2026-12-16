@@ -17,7 +17,8 @@ Parameters are in the tool schemas; setup, logs and troubleshooting in `docs/mcp
 | `run_status`, `wait_run` (both) | read a background run / block until it ends |
 
 `preview=true` (`run_tasks` only) before destructive operations (`-off`, `shutdown`,
-`logoff`, `lock`) or when variables matter; `run_playbook` has no preview: confirm first.
+`restart`, `logoff`, `lock`, `wim-repair`) or when variables matter; `run_playbook` and
+`run_powershell` have none: describe the call and confirm first.
 Default inventory `school`. `l`: `run_tasks` defaults to `win_managed` (`all` also
 reaches the DC and has to be asked for); `run_playbook` passes `all` and leaves the
 target to the playbook's `target_hosts`; `run_powershell` has none. Over a whole lab set

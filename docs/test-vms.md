@@ -145,11 +145,8 @@ locale and timezone of the guests in `group_vars/all/test_vms.yaml`. The build
 playbooks and `tests/virsh.yaml` read them from there, so renaming a VM or moving
 it to another address means editing the inventory and rebuilding the VM.
 
-| Inventory host | libvirt domain          | IP               | MAC                 |
-|----------------|-------------------------|------------------|---------------------|
-| `dc01`         | `win_edulab-samba-dc`   | `192.168.122.20` | `52:54:00:ed:1a:20` |
-| `teacher`      | `win_edulab-teacher`    | `192.168.122.21` | `52:54:00:ed:1a:21` |
-| `student01`    | `win_edulab-student01`  | `192.168.122.22` | `52:54:00:ed:1a:22` |
+The hosts are `dc01` (`win_edulab-samba-dc`, `.20`), `teacher` (`.21`) and `student01`
+(`.22`) on `192.168.122.0/24`; MACs and the rest: `inventories/school/hosts.yaml`.
 
 Addresses are **static inside each guest**, below the libvirt DHCP range
 (`.100`–`.200`), so nothing depends on a lease. The MAC matters as well: the
@@ -262,8 +259,8 @@ in `all`: the playbooks also run plays on `localhost`. The password can come fro
 
 ## The `baseline` snapshot
 
-The test playbooks start by reverting to a snapshot named `baseline` (except
-`shutdown_wait.yaml` and `samba_share.yaml`, which work on the state left before them). The build
+The test playbooks start by reverting to a snapshot named `baseline` (the exceptions,
+which work on the state left before them: `tests/README.md`, **How tests work**). The build
 playbooks take it with the VM shut off: a clean OS with the inventory account and
 SSH, no additional software.
 
@@ -288,7 +285,8 @@ when the evaluation period expires.
   `tcpdump` on virbr0 does not show the packet even when it arrives.
 - **Shutdown**: ACPI `virsh shutdown` of a Windows VM is often ignored (on the lock
   screen, for minutes). Over SSH, `shutdown.exe /s /f /t 3` (`run_powershell`) is
-  immediate. Wait for `terminato` before starting the next VM; avoid `virsh destroy`.
+  immediate. Wait for `shut off` (`terminato` in Italian) before starting the next VM;
+  avoid `virsh destroy`.
 - **Domain-joined VMs: shut the DC down last.** After the join the Windows VM's only DNS
   server is the DC: with the DC off, `sshd` accepts the connection but sends no banner
   (`Connection timed out during banner exchange`), so nothing over SSH works. Shut the

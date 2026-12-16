@@ -19,15 +19,15 @@
 # localhost with the credentials of the group all. The DISM host must be a PC
 # nobody uses during the run (lock-on before, lock-off after): a user logged on
 # could add files to the mounted image. Through MCP:
-# run_tasks(l=<host>, t="win_iso-build" or "win_iso-build-dism", extra_vars={...}).
+# run_tasks(l=<host>, t=["win_iso-build"] or ["win_iso-build-dism"], extra_vars={...}).
 #
 # The play sets nothing about where the files go: the usual precedence of Ansible
 # applies to win_workman_storage_path, win_workman_win_iso_root and
 # win_workman_win_iso_work_dir. Running it as a template of cockpit-fleet, with the
 # extra vars that point them to the store: docs/playbooks.md.
 #
-# The controller needs 7z, genisoimage and wimlib-imagex, and free space for about
-# three times the ISO (source, build tree, output). The ISO holds the password in
+# The controller needs 7z, genisoimage, wimlib-imagex and blkid, and free space for
+# about twice the ISO (the role checks both). The ISO holds the password in
 # clear, and so does the build tree while the play runs.
 #
 # Survey: win_workman_win_iso_source (text, required), win_iso_host (text),

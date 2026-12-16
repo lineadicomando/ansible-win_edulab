@@ -80,7 +80,7 @@ is on `PATH` and the user-site packages are visible to the system `python3`.
 ### Verifying the install
 
 ```bash
-/path/to/mcp/.venv/bin/python3 -c "import mcp, yaml; print('OK')"
+/path/to/mcp/.venv/bin/python3 -c "import mcp, yaml, jsonschema; print('OK')"
 ```
 
 ---
@@ -119,8 +119,8 @@ the copy installed by `ansible-galaxy`, e.g.
 `ansible_collections/lineadicomando/win_workman/mcp/server.py`. It finds the
 inventories through `ANSIBLE_PROJECT_ROOT`, which must point at this project.
 
-`args` can use paths relative to the project root. Claude Code sets the working
-directory to the project root before launching the server.
+`args` can use paths relative to the project root, where Claude Code starts the
+server; a client that starts it elsewhere needs the absolute path of `server.py`.
 
 ### `.claude/settings.json`
 
@@ -139,7 +139,8 @@ current session) for the changes to take effect.
 
 ### `get_inventory`
 
-Returns all hosts and groups from an inventory, with their IP and MAC addresses.
+Returns all hosts and groups from an inventory, with the host variables of its
+`hosts.yaml` (address, MAC, `libvirt_domain`, …); no preflight.
 Call this first when you need to discover which hosts or groups are available.
 
 | Parameter | Type | Default | Description |
@@ -211,7 +212,7 @@ Response:
 
     ansible-playbook lineadicomando.win_workman.win_workman \
       -i '/path/to/ansible-win_edulab/inventories/school/hosts.yaml' \
-      -l teacher \
+      -l 'teacher' \
       -e '{"todo": !unsafe "chrome"}'
 
   No command executed.
@@ -288,7 +289,9 @@ Before running, the tool checks the inventory exists (a directory of `inventorie
 with a `hosts.yaml`, named without a path), that its vault is initialised and
 its vault password file present, and that the SSH key files its `group_vars` reference
 exist — and refuses with that list rather than letting it surface as a connection
-error per host.
+error per host. `run_playbook` runs the same check (`mcp/preflight.py`); `run_tasks`
+does not: win-workman checks only the inventory name. A pattern that matches no host is
+refused; the host count behind `confirm` ignores `!`/`&` exclusions, so it errs high.
 
 Every refusal and every error of the tools comes back marked `isError`, with a text that
 starts `Error:`; a run that went ahead and failed on a host is a result, not an error.
@@ -298,9 +301,11 @@ starts `Error:`; a run that went ahead and failed on a host is a result, not an 
 ### `get_role_info` (win-workman)
 
 `role` (string, required; the tool description lists the roles): display name, common
-actions (`handled_by`: `pkg_utils` or the role when it reimplements one), custom
-actions, variables (`defaults`) and notes, from the role's `meta/mcp.yaml`. Check a
-role and its actions here before running it.
+actions (`handled_by`: `pkg_utils` or the role when it reimplements one; `default:
+true` on the default one; empty for a role outside the package workflow), custom
+actions, `install_scopes` and `usr_actions` (per-user syntax, targets, verbs), variables
+(`defaults`) and notes, from the role's `meta/mcp.yaml`. Check a role and its actions
+here before running it.
 
 All tools refuse arguments their schema does not declare.
 
@@ -322,7 +327,7 @@ start runs (win-edulab and win-workman) expose them. See
 
 ### Domain membership of the Windows PCs
 
-*Server: win-workman.* `run_tasks` with `t: "domain"` reports whether each host is
+*Server: win-workman.* `run_tasks` with `t: ["domain"]` reports whether each host is
 joined to an AD domain or a workgroup, and which one (the `domain` role of
 win_workman, read-only); `domain-join` and `domain-leave` change it. Joining the
 managed PCs with this project's variables (`win_workman_domain_*`) is the
@@ -332,15 +337,16 @@ managed PCs with this project's variables (`win_workman_domain_*`) is the
 
 ## Confirmation pattern
 
-For destructive or slow operations (uninstalls, reboots, mass targets), use `preview`
-first and ask the user to confirm before executing.
+For destructive or slow operations (uninstalls, reboots, mass targets), show the
+command and ask the user to confirm before executing: `run_tasks` has `preview`; for
+`run_playbook` and `run_powershell` describe the call.
 
 ```
 User:   shut down all students
 Agent:  Command to run:
 
           ansible-playbook lineadicomando.win_workman.win_workman \
-            -i inventories/school/hosts.yaml -l students \
+            -i '/path/to/ansible-win_edulab/inventories/school/hosts.yaml' -l 'students' \
             -e '{"todo": !unsafe "shutdown"}'
 
         Proceed?
@@ -349,7 +355,7 @@ Agent:  [runs — PLAY RECAP: student01 ok=3 changed=1 ...]
 ```
 
 This pattern is especially important when `l` is a group name (affects multiple
-hosts) or when the action is `off`, `shutdown`, or `restart`.
+hosts) or the action is `-off`, `shutdown`, `restart`, `logoff`, `lock` or `wim-repair`.
 
 ---
 
@@ -368,7 +374,9 @@ logs/
 └── latest.log -> 20260910-100112-win_wm-chrome-teacher.log
 ```
 
-`latest.log` points at a run as soon as it is started, background runs included. While
+A run is detached from the server (its own session and supervisor process): it
+survives a server restart or the end of the Claude Code session. `latest.log` points at
+a run as soon as it is started, background runs included. While
 a run goes, `<log>.pid` names the process writing it (pid and start time); it is
 removed with the end marker. A log without its end marker whose runner is gone (killed,
 out of memory, the machine restarted) reads as ended, exit code -1, `runner gone`,
@@ -385,12 +393,17 @@ tail -F logs/latest.log
 `latest.log` is repointed.
 
 File names are `<timestamp>-<label>.log`, where the label identifies the call
-(`veyon-students`, `win_wm-chrome_info-teacher`, `domain_join-win_managed`). The first
-line of each log is the exact command that ran, the last is its exit code. The path is
-also appended to the tool result as `[log] …`, so the agent can point you at it.
+(`veyon-students`, `win_wm-chrome-info-teacher`, `win_wm-chrome-info_chrome-on-teacher`
+for two tasks, `ps-teacher` for `run_powershell`); two runs in the same second get
+`.2.log`. The first line of each log is the exact command that ran, the last is its exit
+code. The path is also appended to the tool result as `[log] …`, so the agent can point
+you at it. `run_playbook` and `run_tasks` have no timeout (only `run_powershell` does).
 
-Only the newest 50 logs are kept; older ones are dropped as new runs start.
-Set `ANSIBLE_MCP_LOG_DIR` to write them somewhere else.
+Only the newest 50 logs are kept (with their `.done` and `.pid`); older ones are dropped
+as new runs start. Set `ANSIBLE_MCP_LOG_DIR` to write them somewhere else, the same for
+both servers, so that `run_status`, `wait_run` and `latest` see the runs of either.
+`bin/wmlog [<run>]` follows a background run until its sentinel; it reads `WMLOG_DIR`
+(default `logs/`), not `ANSIBLE_MCP_LOG_DIR`.
 
 ### Secrets
 
@@ -433,8 +446,9 @@ the call out mid-playbook.
 the result comes back still marked `running`, with the line to resume from. Call again
 to keep waiting. `run_status` remains the way to read a run *without* waiting for it.
 
-**`<log>.done`** — for everything else. When a run ends, its exit code is written to a
-sentinel file next to the log, after the log has been flushed: whoever the sentinel
+**`<log>.done`** — for everything else. When a run ends, its exit code (with a note,
+e.g. `-1 (timed out after 300s)`) is written to a sentinel file next to the log, after
+the log has been flushed: whoever the sentinel
 wakes finds the log complete. A shell, an editor or an agent harness can wait on one
 file instead of guessing at process state:
 
@@ -462,7 +476,7 @@ never be handed to a playbook that decides to prompt.
 
 1. Check that dependencies are installed in the correct Python interpreter:
    ```bash
-   python3 -c "import mcp, yaml; print('OK')"
+   python3 -c "import mcp, yaml, jsonschema; print('OK')"
    ```
 2. Check the server starts without errors:
    ```bash
@@ -498,25 +512,11 @@ python3 mcp/server.py
 Code is running. If you use a virtual environment for Ansible, activate it in your
 shell before launching Claude Code.
 
-### Relative path in args does not resolve
-
-Use an absolute path to `server.py` in `.mcp.json`.
-
 ---
 
 ## Source layout
 
-```
-mcp/
-├── server.py           # MCP entry point — declares and dispatches the tools
-├── ansible_runner.py   # Builds ansible-playbook command lists, runs subprocesses
-├── adhoc.py            # Ad-hoc win_powershell command lines, host counting, result rendering
-├── preflight.py        # Inventory, vault and SSH key checks run before a command
-├── inventory.py        # Parses hosts.yaml, lists and checks inventory names
-├── runlog.py           # Per-run log files under logs/, written while the playbook runs
-├── pyproject.toml      # Package metadata and dependencies (mcp, pyyaml, jsonschema)
-└── requirements.txt    # The same dependencies, for pip install -r
-```
-
+The modules are in [Architecture](#architecture); `pyproject.toml` and `requirements.txt`
+list the dependencies (mcp, pyyaml, jsonschema).
 `runlog.py` is kept byte-identical with the copy in the win_workman collection
 (`mcp/runlog.py`), whose server has its own command builder.

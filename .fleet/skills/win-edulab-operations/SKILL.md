@@ -21,7 +21,7 @@ playbook below, then to the template that runs it on the inventory wanted
 |---|---|---|
 | **Power** | | |
 | `wol.yaml` | wakes the PCs (Wake-on-LAN) and waits until they answer | `win_workman_wol_timeout` |
-| `maint_restart.yaml` | restarts them, always or only those with a reboot pending | `restart_when` (always, pending) |
+| `maint_restart.yaml` | restarts them: always, only those with a reboot pending, or settle (waits until Windows has finished its pending work, restarting as needed) | `restart_when` (always, pending, settle) |
 | `shutdown.yaml` | shuts them down and waits until they are off | |
 | **Maintenance** | | |
 | `maint_lock.yaml` | maintenance mode: logs users off, logons restricted, a notice on the logon screen | title, text, force logoff |
@@ -32,11 +32,16 @@ playbook below, then to the template that runs it on the inventory wanted
 | `maint_sfc.yaml` | sfc /scannow, says which files it repaired; restarts a PC with a reboot pending, and again when the repair needs it | `win_workman_restart`: false avoids both restarts |
 | `maint_optimize.yaml` | what Windows does by media type: retrim on SSDs, analysis *and* defragmentation on HDDs (long); there is no analysis alone | `win_workman_optimize_defrag`: defragment SSDs too (not recommended); false does not spare HDDs |
 | `uup_wim_build.yaml` | an image for that repair, built on a Windows PC set apart (skill win-edulab-wim-repair) | host, build, action |
+| `win_iso_build.yaml` | an unattended installation ISO from a Microsoft ISO (on the control node, or DISM on a Windows PC nobody uses) | source ISO, host, SSH |
 | **Windows Update** | | |
 | `wu_scan.yaml` | lists the updates offered, changes nothing | |
 | `wu_run.yaml` | installs updates of a profile: security, full, upgrades; fails a PC where an update reported as installed was not applied | `wu_profile` |
 | `wu_optional.yaml` | the optional ones: feature update, preview cumulative, drivers | `wu_categories` |
 | `wu_pause.yaml`, `wu_resume.yaml` | pause or resume Windows Update | `wu_pause_for` |
+| `wu_sync_ui.yaml` | brings the Settings page in line with what is installed (session of the logged-on user) | |
+| **Clock** | | |
+| `time_check.yaml` | read-only: clock offset, time source, last sync, a verdict per PC | max offset |
+| `time_sync.yaml` | sets the time source (domain DC or NTP servers) and resyncs | mode, servers, poll interval |
 | **Information** | | |
 | `sysinfo.yaml` | edition, build, hardware, disks, network, update state; changes nothing | sections |
 | `wf_report.yaml` | the last step of a workflow: says which PCs failed along the way | |
@@ -44,6 +49,7 @@ playbook below, then to the template that runs it on the inventory wanted
 | `software.yaml` | installs or removes software: the list asked, or the lab's own `win_edulab_software` | `software` |
 | `win_wm.yaml` | any task strings of win_workman (skill win-workman of the collection) | `todo` |
 | `veyon.yaml` | Veyon: teachers as masters, students as agents | |
+| `lab_cad.yaml`, `lab_coding.yaml` | example package sets (default groups `lab_cad`, `lab_coding`) | |
 | `domain_join.yaml`, `gcpw.yaml`, `autologon.yaml`, `seb_classroom.yaml` | domain join, Google login, autologon, Safe Exam Browser | `autologon.yaml` needs `win_workman_autologon_user` and its vaulted password in the inventory; an administrator account is refused |
 
 `win_wm.yaml` reaches every action of the collection: prefer the playbook of
@@ -78,15 +84,18 @@ pass with PCs failed), a step succeeds even when some PCs fail, so one broken
 PC does not stop the others, and `wf_report.yaml` at the end fails if any did,
 naming them. Typical chains (links "on success" unless marked):
 
-- **Monthly maintenance**: `wol` → `maint_lock` → `maint_restart` (pending)
+- **Monthly maintenance**: `wol` → `maint_restart` (settle) → `maint_lock`
   → `maint_chkdsk` → `maint_wim_scan` → `maint_sfc` → `maint_optimize`;
   then, *always*, `maint_unlock` → `maint_restart` (always) → `wf_report`.
 - **Security updates**: `wol` → `sysinfo` (os) → `wu_scan` → `maint_lock` →
   `wu_run` (security); then, *always*, `maint_unlock` → `wu_pause` (1-m) →
   `sysinfo` (os) → `wf_report`.
-- **Next Windows release**: `wol` → `sysinfo` → `maint_lock` →
+- **Next Windows release**: `wol` → `sysinfo` (os-security-wu) → `maint_lock` →
   `wu_optional` (upgrades) → `wu_run` (security); then, *always*,
   `maint_unlock` → `sysinfo` (os) → `wf_report`.
+- **Component store repair**: `wol` → `maint_wim_scan` (fail_on_repairable:
+  false) → [approval] `maint_wim_repair` → `maint_sfc`; *always* `wf_report`.
+- **Clocks**: `wol` → `time_check` → `time_sync`; *always* `wf_report`.
 
 When such a workflow exists, launch it rather than its steps one by one.
 

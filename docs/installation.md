@@ -13,9 +13,9 @@ platform the project targets: see
 [Preparing the Control Node](#preparing-the-control-node).
 
 - **Linux** (Debian 13, Fedora, or an equivalent current distribution)
-- **Ansible** >= 2.20 (the win_workman roles declare `min_ansible_version: "2.20"`)
+- **Ansible** (ansible-core) >= 2.20, the version the win_workman roles declare
 - **Git**
-- **Python** >= 3.11 (only required for the MCP servers)
+- **Python** >= 3.12 (ansible-core 2.20 needs it; the MCP servers need 3.11)
 - **sshpass**, when the managed hosts are reached with password authentication
 - An **SSH key** for connecting to the managed hosts (see `inventories/school/group_vars/all/vars.yaml`)
 - **QEMU/KVM with libvirt** — recommended, and required to run the test playbooks
@@ -30,10 +30,8 @@ platform the project targets: see
 
 ## Preparing the Control Node
 
-The *Control Node* is the machine Ansible commands are run from. This project
-assumes it runs **Linux**, which is also where the MCP servers and the QEMU/KVM
-test VMs live. The WSL2 path documented afterwards exists only so the project
-can be used where the control node has to be a Windows machine.
+The *Control Node* is the machine Ansible commands are run from; the MCP servers and
+the QEMU/KVM test VMs live there too.
 
 ### Linux (reference platform)
 
@@ -80,13 +78,8 @@ the `virsh_wakeonlan` listener, ISO links and licence terms:
 
 ### Windows 11 via WSL2 (compatibility)
 
-> **Note:** this path is provided for compatibility, not as the recommended
-> setup. Ansible has no native Windows control node, so it runs inside a Linux
-> distribution under WSL2 anyway; on top of that, the QEMU/KVM test
-> environment in `tests/` is not available from WSL2, so the test playbooks
-> cannot be used from a Windows control node.
-
-If the computer you intend to run Ansible commands from is a Windows 11 machine, the most reliable way to run Ansible is via **WSL2** (Windows Subsystem for Linux).
+> Compatibility only: Ansible runs inside a Linux distribution under WSL2 anyway, and
+> the QEMU/KVM test environment of `tests/` is not available there.
 
 Every step below is a command, run from a PowerShell terminal: the Start menu
 is never needed. WSL itself and the Linux distribution are installed in two

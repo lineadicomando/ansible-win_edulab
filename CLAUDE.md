@@ -1,8 +1,8 @@
 # CLAUDE.md
 
 Directives for the agent. Conversation in Italian; code, docs and commits in English.
-Start of a session: `git pull` here and in the collection, then the open work (last
-section).
+Start of a session: `git pull` here and in the collection, then `TODO.local.md` §0. End
+of a session: update its §0 (where we are, what is next) and push both repos.
 
 ## 1. Scope: development, not operations
 
@@ -44,8 +44,8 @@ Details: skill `win-edulab-mcp`, **Long runs**.
 ## 4. Missing configuration: stop and say what is missing
 
 Before `run_tasks`, check that the inventory exists (default `school`), its vault is
-initialised with its password file and its SSH key files exist (`mcp/preflight.py`
-checks the same). If something is missing, name it ("Inventory 'lab_a' not found.
+initialised with its password file and its SSH key files exist (`mcp/preflight.py` does
+it for `run_playbook` and `run_powershell`, not for `run_tasks`). If something is missing, name it ("Inventory 'lab_a' not found.
 Available: school"), point to the skills `win-edulab-inventory` / `win-edulab-vault`,
 and wait for the user before any workaround.
 
@@ -67,19 +67,18 @@ playbook only when generalised (no hardcoded hosts or paths, parameters as varia
 
 ## 7. Test VMs
 
-How to build, start and revert them: skill `win-edulab-test-vms`. Test and develop on
-them through SSH (MCP) and through their console (screenshots, keyboard, mouse, graphical
-logon), both ordinary channels; verify an effect where it shows: skill `win-edulab-vm-gui`. Which machines, ISOs and resources this workstation has, and the
-standing permissions: `CLAUDE.local.md` (untracked; if missing, ask). The `school`
-inventory is the source of truth for names, addresses and MACs. Check free memory before
-every start; build with `tests/vm_build_windows.yaml` / `tests/vm_build_dc.yaml`; ask
-before building, rebuilding, deleting or reverting; never touch libvirt domains that the
-inventory does not name.
+Build, start, revert: skill `win-edulab-test-vms`. Test and develop through SSH (MCP)
+and through the console (screenshots, keys, mouse, graphical logon): both ordinary
+channels, verify an effect where it shows (skill `win-edulab-vm-gui`). This
+workstation's machines, ISOs, resources and standing permissions: `CLAUDE.local.md`
+(untracked; if missing, ask). Names, addresses and MACs: the `school` inventory. Check
+free memory before every start; ask before building, rebuilding, deleting or reverting;
+never touch libvirt domains the inventory does not name.
 
 ## Where things are
 
-`docs/architecture.md` (layout, design decisions), `docs/installation.md`, `docs/mcp.md` (servers, tools,
-logs), `docs/playbooks.md` (catalogue, cockpit-fleet workflows), `docs/test-vms.md`,
-`tests/README.md` (test playbooks), `docs/claude_code.md` (skills). Open work:
-`TODO.local.md` here, `TODO.md` in the collection (its review backlog:
-`docs/todo/review-2026-12.md`).
+`docs/architecture.md` (layout, design decisions), `docs/installation.md`, `docs/mcp.md`
+(servers, tools, logs), `docs/playbooks.md` (catalogue, cockpit-fleet workflows),
+`docs/test-vms.md`, `tests/README.md` (test playbooks), `docs/claude_code.md` (skills).
+Open work: `TODO.local.md` here, `TODO.md` in the collection (details in its
+`docs/todo/`); what a release changes for users: the collection's `CHANGELOG.md`.
