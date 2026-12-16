@@ -13,6 +13,8 @@
 #      that names the cause
 #   3. shutdown with the default settings returns only once the port is closed,
 #      and libvirt then sees the domain shut off
+#   4. on the host now off, every action counts it as already off: no error,
+#      no connection (the ACL of the dispatcher is skipped too)
 # Every step asserts its outcome, so a green run is a passing test.
 
 - name: Wake target VM
@@ -156,3 +158,17 @@
       delegate_to: localhost
       environment:
         LC_ALL: C  # virsh translates the state: "terminato" on an Italian host
+
+    # 4. The host is off: every action skips it without failing
+    - name: Every action on the host already off
+      ansible.builtin.include_role:
+        name: lineadicomando.win_workman.dispatcher
+      vars:
+        win_workman_tasks: [shutdown, shutdown-no_wait, shutdown-wait, shutdown-if-nouser, shutdown-abort]
+
+    - name: Assert the host was found off
+      ansible.builtin.assert:
+        that:
+          - not win_workman_shutdown_reachable
+          - not _win_workman_remote_tmp_done
+        fail_msg: "reachable={{ win_workman_shutdown_reachable }}, remote_tmp_done={{ _win_workman_remote_tmp_done }}"
