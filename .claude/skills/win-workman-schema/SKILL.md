@@ -58,7 +58,9 @@ Action-only roles (`restart`, `wol`, `sfc`, …) have `name`, `role`, `default_a
   a versioned name.
 - **Programs left open**: `kill_processes` (top level, like `services`) lists process
   names without `.exe`; `on` force-closes them before installing (not on a noop), `off`
-  before uninstalling. Do not write a `Stop-Process` hook for that.
+  before uninstalling. `kill_paths` (directories) closes every process run from them,
+  whatever its name: for plug-in helpers or servers named like other installs
+  (`gimp`, `laragon`). Do not write a `Stop-Process` hook for that.
 - **Inline hooks**: `before_install_ps_script` and the others run PowerShell; set
   `$Ansible.Changed = $false` unless something changed. Hook files:
   **win-workman-new-role**.
