@@ -273,6 +273,11 @@ when the evaluation period expires.
 - **Shutdown**: ACPI `virsh shutdown` of a Windows VM is often ignored (on the lock
   screen, for minutes). Over SSH, `shutdown.exe /s /f /t 3` (`run_powershell`) is
   immediate. Wait for `terminato` before starting the next VM; avoid `virsh destroy`.
+- **Domain-joined VMs: shut the DC down last.** After the join the Windows VM's only DNS
+  server is the DC: with the DC off, `sshd` accepts the connection but sends no banner
+  (`Connection timed out during banner exchange`), so nothing over SSH works. Shut the
+  Windows VMs down first; if the DC is already off, start it again, or log on with
+  `tools/vm/vmgui.py` and run `Stop-Computer -Force` in a PowerShell window.
 - **Right after a start** SSH may answer, then drop for a minute (`Connection timed
   out`, `#< CLIXML`): wait and run again.
 - **After a revert** the guest clock may be an hour behind (compare durations, not host
