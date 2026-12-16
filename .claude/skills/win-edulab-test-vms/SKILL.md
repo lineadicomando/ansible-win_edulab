@@ -133,7 +133,10 @@ ansible-playbook tests/virsh.yaml -e '{"vm":["win_managed"],"cmd":"start"}'
 
 - `baseline`: clean OS, the inventory account, SSH; shut off. Taken by the build playbook.
 - Before an experiment that dirties a VM outside a test playbook, create a named snapshot
-  of the current state and revert to it at the end.
+  of the current state and revert to it at the end, then delete it. Take it shut off:
+  `shutdown.exe /s /f /t 3` over SSH, wait for `terminato`, then `virsh
+  snapshot-create-as` (after an ignored ACPI shutdown it would capture a running,
+  half-shut-down guest).
 - Layered snapshots across VMs (DC provisioned + Windows joined) must be reverted
   together: Windows rotates its machine account password, and a DC reverted alone no
   longer trusts it.

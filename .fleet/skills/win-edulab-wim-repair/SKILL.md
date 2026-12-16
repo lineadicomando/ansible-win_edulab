@@ -10,12 +10,19 @@ description: Repairing the component store of Windows (DISM /RestoreHealth) when
 # Repairing Windows with an image
 
 DISM takes a component only from a copy of the **very same version**. An image of an
-older build repairs what no cumulative has changed, and fails on the rest.
+older build repairs what no cumulative has changed, and fails on the rest. The version
+needed can be **older than the build**: Windows' deep cleanup deletes files of 24H2
+base components (26100.1455–1742) that only the **26100.1742** image repairs; Windows
+Update does not serve them.
 
 ## The order
 
-1. `maint_wim_scan.yaml`, `sysinfo.yaml`: which PCs are *repairable* and their exact
-   build (`26200.10075`), language and edition. Not repairable: no source helps.
+1. `maint_wim_scan.yaml` (after a reboot), `sysinfo.yaml`: which PCs are *repairable*,
+   their exact build (`26200.10075`), language and edition. Not repairable: no source
+   helps. The scan names the versions of the damaged components and a suggested
+   source (`Versions`, `SuggestedSource`): choose the image by that, not by the build.
+   `26100.1742`: that image alone. `<build>, then 26100.1742`: two repairs in that
+   order, never the 1742 alone (it left inconsistent attributes on such a PC).
 2. `maint_wim_repair.yaml` from **Windows Update**, with no source.
 3. A **cumulative update** that is missing: `wu_run.yaml`, then scan again. Installing
    a newer one replaces many of the damaged components.
@@ -42,7 +49,8 @@ Reading its pages to find a build is fine where the web is allowed.
 3. `maint_wim_repair.yaml` with `wim_repair_image`
    `install-<build>-<lang>-<edition>.wim`, limited to the PCs of **that** build found
    repairable: the image (7 GB) is copied to each. One PC first, then the others.
-4. `maint_wim_scan.yaml` again: *Healthy* is the only proof.
+4. `maint_wim_scan.yaml` again: *Healthy* is the only proof; after a 26100.1742
+   repair, once more after a reboot and the next automatic maintenance.
 5. Remove the image from the store, *clean* the host if a build failed, and write the
    report (skill win-edulab-reports).
 
