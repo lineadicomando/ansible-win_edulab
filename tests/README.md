@@ -7,8 +7,8 @@ created by `samba_dc_users.yaml` are part of the test environment and stay here.
 
 ## Structure
 
-Three kinds of files live here. A test reverts its VMs to `baseline`, wakes them,
-runs, and asserts every step: a green run is a passing test.
+Three kinds of files live here. A test (most of them) reverts its VMs to `baseline`,
+wakes them, runs, and asserts every step: a green run is a passing test.
 
 **Tools** — drive and build the VMs, assert nothing:
 
@@ -57,33 +57,11 @@ otherwise installed with `ansible-galaxy collection install ansible.posix`.
 
 ## Test environment
 
-Test VMs are managed on QEMU/KVM from the local host, i.e. from the Linux
-control node itself: this is the reference setup of the project, and the test
-playbooks cannot be used from a Windows control node under WSL2. The libvirt
-packages required are listed in
-[`docs/installation.md`](../docs/installation.md#preparing-the-control-node), and
-[`docs/test-vms.md`](../docs/test-vms.md) covers building the VMs themselves:
-ISO download links, `virt-install` options, the `baseline` snapshot, and the
-evaluation licence the Windows images are used under.
-
-Each test VM is a host of `inventories/school` that names its libvirt domain in
-`libvirt_domain`; `virsh.yaml` and the build playbooks read it from there.
-
-| Inventory host | libvirt domain           | OS          | Built by               | Required snapshot |
-|----------------|--------------------------|-------------|------------------------|-------------------|
-| `teacher`      | `win_edulab-teacher`     | Windows 11  | `vm_build_windows.yaml` | `baseline`       |
-| `student01`    | `win_edulab-student01`   | Windows 11  | `vm_build_windows.yaml` | `baseline`       |
-| `dc01`         | `win_edulab-samba-dc`    | Debian 13   | `vm_build_dc.yaml`      | `baseline`       |
-
-The inventory groups `win_managed`, `lab_cad`, and `lab_coding` all expand to the two
-Windows hosts (`teacher`, `student01`).
-
-The Windows `baseline` is a clean Windows 11 installation with the inventory account,
-OpenSSH Server and no additional software; the DC `baseline` is a plain Debian with SSH
-and sudo, before `samba_dc_build` runs.
-
-> **Note:** the user running `virsh.yaml` needs access to `qemu:///system` (the
-> `libvirt` group), not sudo.
+The test VMs (`teacher`, `student01`: Windows 11; `dc01`: Debian, the Samba DC) are
+hosts of `inventories/school`, each naming its libvirt domain in `libvirt_domain`;
+`win_managed`, `lab_cad` and `lab_coding` expand to the two Windows hosts. Host
+packages, addresses, builds, the `baseline` snapshot and licensing:
+[`docs/test-vms.md`](../docs/test-vms.md). Linux control node only (not WSL2).
 
 ## The test domain controller
 
@@ -127,15 +105,16 @@ creation only.
 
 ## How tests work
 
-Every test starts the same way:
+Most tests start the same way, embedded, so no manual preparation is needed:
 
 1. Revert the VMs to the `baseline` snapshot via `virsh.yaml`
-2. Wake them via `playbooks/wol.yaml` — the magic packet reaches the VM through
-   [`virsh_wakeonlan`](https://github.com/lineadicomando/virsh_wakeonlan), the
-   systemd listener that starts the matching libvirt domain
-3. Run `openssh-harden`, then the steps under test, each followed by its assert
+2. Wake them via `playbooks/wol.yaml` (through `virsh_wakeonlan`, see
+   [`docs/test-vms.md`](../docs/test-vms.md#wake-on-lan-for-libvirt-domains))
+3. Run the steps under test, each followed by its assert (`openssh-harden` first in
+   those that drive a PC over SSH for long: `deploy`, `lock`, `web_lock`, `wf_step`, …)
 
-Both steps are embedded, so running a test is sufficient — no manual preparation.
+`shutdown_wait.yaml` and `samba_share.yaml` revert nothing; the domain tests revert
+through `samba_dc.yaml`.
 `usr_zed.yaml` gets them from `samba_dc.yaml`, which it imports; `samba_share.yaml`
 is the exception: it reverts nothing and runs on a domain that is already up, the
 one `samba_dc.yaml` or `usr_zed.yaml` left.
@@ -170,4 +149,5 @@ ansible-playbook tests/samba_dc.yaml -e domain_hosts=teacher && ansible-playbook
 ```
 
 Without VMs, the playbooks are checked with `ansible-lint` from the project root,
-which also runs their syntax check.
+which also runs their syntax check, and `tools/check_task_names.py playbooks tests`
+(both run in CI).

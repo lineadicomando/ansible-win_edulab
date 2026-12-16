@@ -96,7 +96,7 @@ in `wf_failed` with what Windows was doing.
 | `maint_wim_repair.yaml` | `wim-repair`, after Windows has finished its own servicing, restarting first when a reboot is pending | `win_workman_wim_repair_source`, `_limit_access`, `_edition`, `_servicing_wait`, `_timeout`, `win_workman_restart`; `wim_repair_image` |
 | `maint_sfc.yaml` | `sfc`, restarting before and after the scan when needed; failing a PC whose scan outlasts the limit, with what held it back | `win_workman_restart`, `win_workman_sfc_timeout` |
 | `maint_optimize.yaml` | `optimize` | `win_workman_optimize_defrag` |
-| `maintenance.yaml` | all of the above, in one run | |
+| `maintenance.yaml` | `restart-settle`, `lock`, `chkdsk`, `wim-scan`, `sfc`, `optimize` in one run, then always `lock-off`, `restart` (no `wim-repair`) | |
 | **Windows Update** | | |
 | `wu_scan.yaml` | `wu-scan` | |
 | `wu_run.yaml` | `wu-run-<profile>`, trying a round again when Windows was installing the same updates or a download timed out | `wu_profile` (security, full, upgrades, cat-…), `win_workman_wu_unpause`, `win_workman_wu_retries`, … |
@@ -432,6 +432,7 @@ The template also needs:
   (text), `win_workman_win_iso_ssh` (choice `msi`/`dism`/`none`) and
   `win_workman_win_iso_fod_source`.
 
-The fleet host needs `7z`, `genisoimage` and `wimlib-imagex`, and room for about
-three times the ISO. Whoever can download from the store can read the password
+The fleet host needs what the `win_iso` role checks (`7z`, `genisoimage`,
+`wimlib-imagex`, `blkid`; twice the ISO free: the collection's
+`docs/roles/management/win_iso.md`). Whoever can download from the store can read the password
 in the ISO: keep the store to the staff who manage the machines.

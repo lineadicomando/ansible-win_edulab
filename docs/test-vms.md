@@ -66,10 +66,9 @@ no evaluation window and no rebuild deadline apply to that VM.
 
 ## Host prerequisites
 
-The control node runs the VMs locally through libvirt — see
-[Installation](installation.md#preparing-the-control-node) for the base
-packages. Windows 11 additionally needs UEFI Secure Boot and an emulated TPM
-2.0, so the firmware and swtpm packages must be present:
+The control node runs the VMs locally through libvirt (not available from WSL2).
+Windows 11 needs UEFI Secure Boot and an emulated TPM 2.0, hence the firmware and
+swtpm packages:
 
 ```bash
 # Fedora
@@ -81,13 +80,15 @@ sudo apt install -y qemu-system-x86 libvirt-daemon-system libvirt-clients \
 ```
 
 The VMs live on the system libvirt instance (`qemu:///system`). The user running
-the playbooks needs access to it — membership of the `libvirt` group — but no sudo.
+the playbooks needs access to it — membership of the `libvirt` group — but no sudo
+(`sudo systemctl enable --now libvirtd; sudo usermod -aG libvirt "$USER"`, then log
+in again).
 The build playbooks also need `xorriso` (to pack the Windows answer file) and
 `openssl` (to hash the Debian password).
 
 ### Wake-on-LAN for libvirt domains
 
-Every test playbook wakes its target through `playbooks/wol.yaml`, which sends a
+The test playbooks wake their targets through `playbooks/wol.yaml`, which sends a
 magic packet exactly as it would to a physical workstation. A libvirt domain has
 no firmware listening for one, so the host needs a translator:
 [**virsh_wakeonlan**](https://github.com/lineadicomando/virsh_wakeonlan) is a
@@ -245,7 +246,8 @@ in `all`: the playbooks also run plays on `localhost`. The password can come fro
 
 ## The `baseline` snapshot
 
-Every test playbook starts by reverting to a snapshot named `baseline`. The build
+The test playbooks start by reverting to a snapshot named `baseline` (except
+`shutdown_wait.yaml` and `samba_share.yaml`, which work on the state left before them). The build
 playbooks take it with the VM shut off: a clean OS with the inventory account and
 SSH, no additional software.
 

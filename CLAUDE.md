@@ -44,17 +44,17 @@ Details: skill `win-edulab-mcp`, **Long runs**.
 ## 4. Missing configuration: stop and say what is missing
 
 Before `run_tasks`, check that the inventory exists (default `school`), its vault is
-readable and the connection credentials are set (`mcp/preflight.py` checks the same).
-If something is missing, name it ("Inventory 'lab_a' not found. Available: school"),
-point to the skills `win-edulab-inventory` / `win-edulab-vault`, and wait for the user
-before any workaround.
+initialised with its password file and its SSH key files exist (`mcp/preflight.py`
+checks the same). If something is missing, name it ("Inventory 'lab_a' not found.
+Available: school"), point to the skills `win-edulab-inventory` / `win-edulab-vault`,
+and wait for the user before any workaround.
 
 ## 5. Commits
 
 English, imperative subject (`Add the display_scale role for display scaling`), body
 with the reasoning. Grep diff and message for site data (§1) before committing. Push
 only to `origin`. A collection release goes through its `tools/release.sh` (atomic push
-of branch and tag, then the pin here; this tree must be clean first): skill
+of branch and tag, then the pin here; the collection pushed, both trees clean): skill
 `win-workman-pkg-update`. A change to `mcp/runlog.py` is copied to the collection's in
 the same session (byte-identical).
 

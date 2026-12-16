@@ -34,7 +34,7 @@ Settled on evidence; reopen them only with new evidence.
   automatic repair, DISM and sfc.
 - **No pause option in `wu-run`.** `win_workman_wu_unpause` lifts a pause; pausing
   again is a separate step of the workflow.
-- **cockpit-fleet steps stay `linear`.** `playbooks/wf_step.yaml` aggregates its
+- **cockpit-fleet steps stay `linear`.** `playbooks/tasks/wf_step.yaml` aggregates its
   report with `run_once`; a tolerant step clears the hosts lost midway.
 - **One `runlog.py` for both MCP servers.** `mcp/runlog.py` here and in the collection
   are byte-identical: change one, copy it to the other in the same session.
@@ -68,7 +68,7 @@ The organization of files and folders within the project is as follows:
 │       │   ├── students/vars.yaml      # Veyon client flag
 │       │   └── win_managed/vars.yaml       # SSH/PowerShell connection settings
 │       └── host_vars/
-├── playbooks/                          # Shared, reusable playbooks (see above)
+├── playbooks/                          # Shared, reusable playbooks (docs/playbooks.md)
 ├── local/                              # One-off playbooks and workstation files (gitignored)
 ├── mcp/
 │   ├── server.py                       # MCP server entry point
@@ -82,7 +82,8 @@ The organization of files and folders within the project is as follows:
 ├── bin/
 │   └── wmlog                           # Follow a background MCP run
 ├── logs/                               # MCP run logs (gitignored)
-├── tools/                              # vm/vmgui.py (test VM desktop), win_usb.sh (ISO to UEFI USB stick)
+├── tools/                              # vm/vmgui.py (test VM desktop), win_usb.sh (ISO to UEFI USB stick),
+│                                       # check_task_names.py (+ task_names_allowed.txt, run by CI)
 ├── tests/                              # Test playbooks and VM lifecycle utilities (see tests/README.md)
 ├── docs/                               # Project documentation
 │   ├── mcp.md                          # MCP server full documentation

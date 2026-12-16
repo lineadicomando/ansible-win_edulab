@@ -361,8 +361,7 @@ def _missing_config(inventory: str) -> str | None:
         f"Configuration missing for inventory {inventory!r}:\n"
         + "\n".join(f"- {problem}" for problem in problems)
         + "\n\nFix it before running, or say how you want to proceed. "
-        "The ansible-vault-secrets, win-edulab-vault and win-edulab-inventory "
-        "skills cover these."
+        "The win-edulab-vault and win-edulab-inventory skills cover these."
     )
 
 

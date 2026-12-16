@@ -38,7 +38,7 @@ subprocess when the session starts and sends JSON-RPC messages over the pipe.
 
 ## Installation
 
-The MCP server requires the `mcp` and `pyyaml` Python packages. They are declared in
+The MCP server requires the `mcp`, `pyyaml` and `jsonschema` Python packages. They are declared in
 `mcp/pyproject.toml` and must be installed in the Python interpreter that Claude Code
 will invoke.
 
@@ -71,7 +71,7 @@ Then update `.mcp.json` to use the venv interpreter (absolute path required):
 If you prefer to install globally for the current user:
 
 ```bash
-pip install --user mcp pyyaml
+pip install --user mcp pyyaml jsonschema
 ```
 
 Keep `.mcp.json` as-is (`"command": "python3"`). This works as long as `~/.local/bin`
@@ -146,7 +146,7 @@ Call this first when you need to discover which hosts or groups are available.
 |-----------|------|---------|-------------|
 | `inventory` | string | `school` | Inventory name under `inventories/` |
 
-**Available inventories:** every directory under `inventories/`. Only `school` is
+**Available inventories:** every directory under `inventories/` holding a `hosts.yaml`. Only `school` is
 tracked by git; site-specific inventories next to it are gitignored.
 
 **Example response** (the `school` inventory, abridged):
@@ -212,7 +212,7 @@ Response:
     ansible-playbook lineadicomando.win_workman.win_workman \
       -i '/path/to/ansible-win_edulab/inventories/school/hosts.yaml' \
       -l teacher \
-      -e '{"t": "chrome"}'
+      -e '{"todo": !unsafe "chrome"}'
 
   No command executed.
 ```
@@ -260,8 +260,8 @@ keeps its secrets out of them, which a hand-typed `ansible -m win_shell` does no
 | `confirm` | bool | no | `false` | Required when the pattern selects more than 3 hosts |
 | `inventory` | string | no | `school` | Inventory name |
 | `forks` | int | no | — | Hosts worked on in parallel (`-f`); omitted, Ansible's configured value applies (5 by default) |
-| `timeout` | int | no | `300` | Seconds before the run is killed |
-| `background` | bool | no | `false` | Return a run id instead of waiting; follow with `wait_run` or `run_status` |
+| `timeout` | int | no | `300` | Seconds before the run is killed; ignored with `background=true` (open in the collection's `docs/todo/mcp-server.md`) |
+| `background` | bool | no | `false` | Return a run id instead of waiting; follow with `wait_run` or `run_status`. The output is the raw one, not folded per host |
 
 Why this module rather than `win_shell`: it returns **objects**, not console text. The
 script can set `$Ansible.Result` to state its answer exactly, `$Ansible.Changed` to
@@ -286,14 +286,23 @@ of 25 PCs reads as a few lines instead of 25 JSON blobs.
 
 Before running, the tool checks the inventory exists (a directory of `inventories/`
 with a `hosts.yaml`, named without a path), that its vault is initialised and
-its vault password file present, and that the SSH keys its `group_vars` reference are
-readable — and refuses with that list rather than letting it surface as a connection
+its vault password file present, and that the SSH key files its `group_vars` reference
+exist — and refuses with that list rather than letting it surface as a connection
 error per host.
 
 Every refusal and every error of the tools comes back marked `isError`, with a text that
 starts `Error:`; a run that went ahead and failed on a host is a result, not an error.
 
 ---
+
+### `get_role_info` (win-workman)
+
+`role` (string, required; the tool description lists the roles): display name, common
+actions (`handled_by`: `pkg_utils` or the role when it reimplements one), custom
+actions, variables (`defaults`) and notes, from the role's `meta/mcp.yaml`. Check a
+role and its actions here before running it.
+
+All tools refuse arguments their schema does not declare.
 
 ### `run_status` and `wait_run`
 
@@ -332,7 +341,7 @@ Agent:  Command to run:
 
           ansible-playbook lineadicomando.win_workman.win_workman \
             -i inventories/school/hosts.yaml -l students \
-            -e '{"t": "shutdown"}'
+            -e '{"todo": !unsafe "shutdown"}'
 
         Proceed?
 User:   yes
@@ -352,8 +361,8 @@ of waiting for the tool call to return. The directory is gitignored.
 
 ```
 logs/
-├── 20260910-095603-veyon-lab_school.log
-├── 20260910-095603-veyon-lab_school.log.done
+├── 20260910-095603-veyon-students.log
+├── 20260910-095603-veyon-students.log.done
 ├── 20260910-100112-win_wm-chrome-teacher.log
 ├── 20260910-100112-win_wm-chrome-teacher.log.pid
 └── latest.log -> 20260910-100112-win_wm-chrome-teacher.log
@@ -376,7 +385,7 @@ tail -F logs/latest.log
 `latest.log` is repointed.
 
 File names are `<timestamp>-<label>.log`, where the label identifies the call
-(`veyon-lab_school`, `win_wm-chrome_info-teacher`, `domain_join-win_managed`). The first
+(`veyon-students`, `win_wm-chrome_info-teacher`, `domain_join-win_managed`). The first
 line of each log is the exact command that ran, the last is its exit code. The path is
 also appended to the tool result as `[log] …`, so the agent can point you at it.
 
@@ -505,7 +514,7 @@ mcp/
 ├── preflight.py        # Inventory, vault and SSH key checks run before a command
 ├── inventory.py        # Parses hosts.yaml, lists and checks inventory names
 ├── runlog.py           # Per-run log files under logs/, written while the playbook runs
-├── pyproject.toml      # Package metadata and dependencies (mcp>=2.1.1, pyyaml>=6.0)
+├── pyproject.toml      # Package metadata and dependencies (mcp, pyyaml, jsonschema)
 └── requirements.txt    # The same dependencies, for pip install -r
 ```
 

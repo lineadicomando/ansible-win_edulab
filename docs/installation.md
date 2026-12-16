@@ -72,42 +72,11 @@ ansible --version   # must report core 2.20 or newer
 
 #### 3. Install QEMU/KVM for the test VMs (recommended)
 
-The playbooks in `tests/` revert and start the lab VMs on the control node
-itself through `virsh` (see `tests/virsh.yaml` and
-[`tests/README.md`](../tests/README.md)), so a libvirt/QEMU host is what the
-test workflow is built around.
-
-Debian / Ubuntu:
-
-```bash
-sudo apt install -y qemu-system-x86 libvirt-daemon-system libvirt-clients virt-manager
-```
-
-Fedora:
-
-```bash
-sudo dnf install -y @virtualization virt-manager
-```
-
-Then enable the daemon and grant the current user access to the system libvirt
-instance (log out and back in for the group to take effect):
-
-```bash
-sudo systemctl enable --now libvirtd
-sudo usermod -aG libvirt "$USER"
-```
-
-The test playbooks wake their targets with Wake-on-LAN, like they do with real
-workstations, so the host also runs
-[`virsh_wakeonlan`](https://github.com/lineadicomando/virsh_wakeonlan) — a
-systemd listener that turns the magic packet into a `virsh start` on the
-matching domain.
-
-The VM names and the `baseline` snapshot expected by the test playbooks are
-documented in [`tests/README.md`](../tests/README.md), while
-[Test VMs (QEMU/KVM)](test-vms.md) walks through building them from scratch —
-including where to download the Windows evaluation ISO and the licence terms
-that come with it.
+The playbooks in `tests/` revert and start the test VMs on the control node itself
+through `virsh`. Packages (libvirt, UEFI firmware, swtpm), `libvirt` group access,
+the `virsh_wakeonlan` listener, ISO links and licence terms:
+[Test VMs (QEMU/KVM)](test-vms.md#host-prerequisites); the tests themselves:
+[`tests/README.md`](../tests/README.md).
 
 ### Windows 11 via WSL2 (compatibility)
 
