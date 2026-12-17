@@ -27,7 +27,7 @@ playbook below, then to the template that runs it on the inventory wanted
 | `maint_lock.yaml` | maintenance mode: logs users off, logons restricted, a notice on the logon screen | title, text, force logoff |
 | `maint_unlock.yaml` | gives back what `maint_lock` saved; the user list is back on the logon screen without a restart | |
 | `maint_chkdsk.yaml` | online disk check, no restart | |
-| `maint_wim_scan.yaml` | DISM /ScanHealth of the component store | fail on repairable |
+| `maint_wim_scan.yaml` | DISM /ScanHealth of the component store; a *Repairable* PC is reported and goes on to the next steps | fail on repairable (false; true stops such a PC) |
 | `maint_wim_repair.yaml` | DISM /RestoreHealth: long, up to an hour a PC | source, or `wim_repair_image` (skill win-edulab-wim-repair) |
 | `maint_sfc.yaml` | sfc /scannow, says which files it repaired; restarts a PC with a reboot pending, and again when the repair needs it | `win_workman_restart`: false avoids both restarts |
 | `maint_optimize.yaml` | what Windows does by media type: retrim on SSDs, analysis *and* defragmentation on HDDs (long); there is no analysis alone | `win_workman_optimize_defrag`: defragment SSDs too (not recommended); false does not spare HDDs |
@@ -99,8 +99,8 @@ naming them. Typical chains (links "on success" unless marked):
 - **Next Windows release**: `wol` → `sysinfo` (os-security-wu) → `maint_lock` →
   `wu_optional` (upgrades) → `wu_run` (security); then, *always*,
   `maint_unlock` → `sysinfo` (os) → `wf_report`.
-- **Component store repair**: `wol` → `maint_wim_scan` (fail_on_repairable:
-  false) → [approval] `maint_wim_repair` → `maint_sfc`; *always* `wf_report`.
+- **Component store repair**: `wol` → `maint_wim_scan` → [approval]
+  `maint_wim_repair` → `maint_sfc`; *always* `wf_report`.
 - **Clocks**: `wol` → `time_check` → `time_sync`; *always* `wf_report`.
 
 When such a workflow exists, launch it rather than its steps one by one.

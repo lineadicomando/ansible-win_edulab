@@ -17,8 +17,9 @@ Update does not serve them.
 
 ## The order
 
-1. `maint_wim_scan.yaml` (after a reboot), `sysinfo.yaml`: which PCs are *repairable*,
-   their exact build (`26200.10075`), language and edition. Not repairable: no source
+1. `maint_wim_scan.yaml` (after a reboot), `sysinfo.yaml`: which PCs are *repairable*
+   (the scan does not fail them: read its `Image health` line host by host), their
+   exact build (`26200.10075`), language and edition. Not repairable: no source
    helps. The scan names the versions of the damaged components and a suggested
    source (`Versions`, `SuggestedSource`): choose the image by that, not by the build.
    `26100.1742`: that image alone. `<build>, then 26100.1742`: two repairs in that
