@@ -82,7 +82,7 @@ Defaults in parentheses; `_x` repeats the previous variable's prefix; `var:`/`va
 | `maint_lock.yaml` | `lock`; marks `wf_locked` | `win_workman_mode_title`, `_text`, `_force_logoff` (true) |
 | `maint_unlock.yaml` | `lock-off`, on `wf_locked` (else `wf_hosts`/`target_hosts`); unmarks | `wf_connect_timeout` (30): raise after restarts |
 | `maint_chkdsk.yaml` | `chkdsk` (online `/scan`) | var: `win_workman_chkdsk_volumes` ([C]) |
-| `maint_wim_scan.yaml` | `wim-scan`; fails a host past the timeout, saying what servicing did | `win_workman_wim_scan_fail_on_repairable` (true), `win_workman_wim_timeout` (2700) |
+| `maint_wim_scan.yaml` | `wim-scan`; fails a host past the timeout, saying what servicing did | `win_workman_wim_scan_fail_on_repairable` (false: a Repairable store is reported, the host goes on), `win_workman_wim_timeout` (2700) |
 | `maint_wim_repair.yaml` | `wim-repair` (+ `file_copy-push`/`-remove` with an image); waits for Windows servicing, restarts first if a reboot is pending | `win_workman_wim_repair_source` (empty = WU), `_limit_access` (true), `_edition`, `_servicing_wait` (1800), `_timeout` (5400), `win_workman_restart` (true), `wim_repair_image` |
 | `maint_sfc.yaml` | `sfc`, restarting before/after when needed; fails a host past the timeout | `win_workman_restart` (true), `win_workman_sfc_timeout` (3600) |
 | `maint_optimize.yaml` | `optimize` | `win_workman_optimize_defrag` (false); var: `win_workman_optimize_volumes` |
@@ -162,7 +162,7 @@ wol → sysinfo (os-security-wu) → maint_lock → wu_optional (upgrades) → w
       ─always→ maint_unlock ─always→ sysinfo (os) ─always→ wf_report
 
 Component store repair
-wol → maint_wim_scan (fail_on_repairable: false) → [approval] maint_wim_repair → maint_sfc ─always→ wf_report
+wol → maint_wim_scan → [approval] maint_wim_repair → maint_sfc ─always→ wf_report
 
 Clocks (Monday mornings, after holidays)
 wol → time_check → time_sync ─always→ wf_report
