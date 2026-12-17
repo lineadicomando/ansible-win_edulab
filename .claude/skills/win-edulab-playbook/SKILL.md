@@ -38,7 +38,8 @@ Every playbook of `playbooks/` except `maintenance`, `wf_report`, `uup_wim_build
 (`wf_connect_timeout`, 30 s), a rescue that records failing hosts, `set_stats` of
 `wf_hosts`/`wf_unreachable`/`wf_failed`, then fails those hosts unless `wf_tolerant`.
 Optional inputs: `wf_wake` (Wake-on-LAN first), `wf_step_mark`/`wf_step_unmark` (host
-list passed on as `wf_locked`), `wf_step_publish` (+`wf_step_publish_keys`; per-host fact
+list passed on as `wf_locked`, `wf_wu_resumed`; `wf_step_mark_failed` marks the failed
+hosts too), `wf_step_publish` (+`wf_step_publish_keys`; per-host fact
 passed on as `wf_wu_report`), `wf_off_is_done` (a silent host has done the step:
 `shutdown.yaml`).
 

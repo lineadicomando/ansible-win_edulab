@@ -22,7 +22,8 @@ Settled on evidence; reopen them only with new evidence.
   `wim-repair` waits for idle servicing and is time-bounded; `restart` waits for
   automatic repair, DISM and sfc.
 - **No pause option in `wu-run`.** `win_workman_wu_unpause` lifts a pause; pausing
-  again is a separate workflow step (`wu_pause.yaml`).
+  again is a separate workflow step (`wu_pause.yaml`), which reaches the hosts that
+  failed in between through `wf_wu_resumed`, as `maint_unlock` through `wf_locked`.
 - **cockpit-fleet steps stay `linear`.** `playbooks/tasks/wf_step.yaml` aggregates its
   report with `run_once`, and a tolerant step clears the hosts lost midway with
   `clear_host_errors` + `end_play`.

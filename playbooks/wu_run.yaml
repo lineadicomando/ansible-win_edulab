@@ -18,7 +18,9 @@
 #           upgrades (feature updates only), or cat-<a>+<b> for explicit
 #           categories, e.g. cat-security+drivers
 #         win_workman_wu_unpause (bool, false) resume updates before the run,
-#           when they are kept paused between runs (wu_pause.yaml)
+#           when they are kept paused between runs (wu_pause.yaml); the hosts
+#           are then marked in wf_wu_resumed, failed ones included, for a
+#           wu_pause.yaml linked "always" after this step (as wu_resume.yaml)
 #         win_workman_wu_max_rounds (int, 5), win_workman_wu_reboot_timeout (int, 1800)
 #         win_workman_restart (bool, true) restart when an update asks for it
 #         win_workman_wu_retries (int, 3), win_workman_wu_busy_timeout (int, 1800)
@@ -26,6 +28,7 @@
 # Passes on: wf_hosts, wf_unreachable, wf_failed (see tasks/wf_step.yaml)
 #            wf_wu_report, {host: {build_before, build_after, found, installed,
 #            failed, reboot_required, updates, ...}}, also for the hosts that failed
+#            wf_wu_resumed, with win_workman_wu_unpause (see above)
 - name: Windows Update
   hosts: "{{ wf_hosts | default(target_hosts | default('win_managed' if 'win_managed' in groups else 'lab_win')) }}"
   gather_facts: false
@@ -45,5 +48,7 @@
         wf_step: wu-run
         wf_step_tasks:
           - "wu-run-{{ wu_profile }}"
+        wf_step_mark: "{{ 'wf_wu_resumed' if win_workman_wu_unpause | default(false) | bool else '' }}"
+        wf_step_mark_failed: true
         wf_step_publish:
           wf_wu_report: win_workman_wu_report

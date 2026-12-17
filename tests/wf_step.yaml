@@ -1,7 +1,7 @@
 ---
 # Test for playbooks/tasks/wf_step.yaml, the shared body of the playbooks, and
 # for the playbooks that depend on what it passes on: maint_lock, maint_unlock,
-# wf_report.
+# wu_resume, wu_pause, wf_report.
 #
 #   ansible-playbook tests/wf_step.yaml
 #   ansible-playbook tests/wf_step.yaml -e vm_host=student01
@@ -31,6 +31,11 @@
 #  10. a host that answers the gate and drops out half-way (lost, in
 #      wf_step/ghost.yaml) is recorded in wf_failed; with wf_tolerant the step
 #      still succeeds for the other host, without it the run fails (exit code 4)
+#  11. wu_resume marks in wf_wu_resumed the host and the one lost half-way, not
+#      the silent one; after a step that fails the host, wu_pause still pauses
+#      it from wf_wu_resumed and unmarks it, and leaves there the one lost
+#      again; wf_report fails on a host left resumed; wu_pause_after: false
+#      marks nothing; wu_pause by hand runs on target_hosts
 # Every step asserts its outcome, so a green run is a passing test.
 
 - name: Revert to baseline
@@ -348,3 +353,134 @@
           - wf_test.stats.wf_hosts == [wf_test_host]
           - wf_test.stats.wf_failed | list == ['lost']
         fail_msg: "{{ wf_test | to_json }}"
+
+    # ---- 11. wu_resume, wu_pause ----------------------------------------------
+
+    - name: Resume Windows Update on the host, the silent one and the lost one
+      ansible.builtin.include_tasks: wf_step/run_step.yaml
+      vars:
+        wf_test_playbook: wu_resume
+        wf_test_passed_on: {}
+        wf_test_vars:
+          target_hosts: "{{ wf_test_targets }},lost"
+          wf_test_lost_as: "{{ wf_test_host }}"
+          wf_connect_timeout: "{{ wf_test_gate }}"
+          wf_tolerant: true
+
+    - &wf_test_read_pause
+      name: Read whether Windows Update is paused
+      ansible.windows.win_powershell:
+        script: |
+          $Ansible.Changed = $false
+          $ux = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\WindowsUpdate\UX\Settings' -ErrorAction SilentlyContinue
+          $Ansible.Result = [bool]($ux -and $ux.PauseUpdatesExpiryTime)
+      delegate_to: "{{ wf_test_host }}"
+      register: wf_test_pause
+
+    - name: Assert it resumed the host and marked it with the lost one
+      ansible.builtin.assert:
+        that:
+          - wf_test.rc == 0
+          - wf_test.stats.wf_hosts == [wf_test_host]
+          - wf_test.stats.wf_wu_resumed | sort == [wf_test_host, 'lost'] | sort
+          - wf_test.stats.wf_unreachable == ['ghost']
+          - wf_test.stats.wf_failed | list == ['lost']
+          - not wf_test_pause.result
+        fail_msg: "{{ wf_test | to_json }} - paused: {{ wf_test_pause.result }}"
+
+    - name: Run a step that fails on the host, tolerant, after the resume
+      ansible.builtin.include_tasks: wf_step/run_step.yaml
+      vars:
+        wf_test_playbook: win_wm
+        wf_test_vars:
+          t: "{{ wf_test_ko }}"
+          wf_connect_timeout: "{{ wf_test_gate }}"
+          wf_tolerant: true
+
+    - name: Assert no host is left in wf_hosts
+      ansible.builtin.assert:
+        that:
+          - wf_test.rc == 0
+          - wf_test.stats.wf_hosts == []
+          - wf_test_passed_on.wf_wu_resumed | sort == [wf_test_host, 'lost'] | sort
+        fail_msg: "{{ wf_test | to_json }}"
+
+    - name: Pause Windows Update for a week
+      ansible.builtin.include_tasks: wf_step/run_step.yaml
+      vars:
+        wf_test_playbook: wu_pause
+        wf_test_vars:
+          target_hosts: "{{ wf_test_targets }}"
+          wu_pause_for: 1-w
+          wf_test_lost_as: "{{ wf_test_host }}"
+          wf_connect_timeout: "{{ wf_test_gate }}"
+          wf_tolerant: true
+
+    - *wf_test_read_pause
+
+    - name: Assert the host that failed was paused and unmarked, the lost one left
+      ansible.builtin.assert:
+        that:
+          - wf_test.rc == 0
+          - wf_test.recap | list | sort == [wf_test_host, 'lost'] | sort
+          - wf_test.stats.wf_hosts == [wf_test_host]
+          - wf_test.stats.wf_wu_resumed == ['lost']
+          - wf_test.stats.wf_wu_pause_days[wf_test_host] | int == 7
+          - wf_test.stats.wf_wu_pause_end[wf_test_host] is match('\d{4}-\d\d-\d\dT')
+          - wf_test_pause.result
+        fail_msg: "{{ wf_test | to_json }} - paused: {{ wf_test_pause.result }}"
+
+    - name: Report a workflow that left a host resumed, and nothing else
+      ansible.builtin.include_tasks: wf_step/run_step.yaml
+      vars:
+        wf_test_playbook: wf_report
+        wf_test_passed_on:
+          wf_hosts: ["{{ wf_test_host }}"]
+          wf_unreachable: []
+          wf_failed: {}
+          wf_wu_resumed: [lost]
+
+    - name: Assert a host left resumed is a failure
+      ansible.builtin.assert:
+        that:
+          - wf_test.rc != 0
+          - wf_test.recap.localhost.failures == 1
+        fail_msg: "{{ wf_test | to_json }}"
+
+    - name: Resume Windows Update without marking the host
+      ansible.builtin.include_tasks: wf_step/run_step.yaml
+      vars:
+        wf_test_playbook: wu_resume
+        wf_test_passed_on: {}
+        wf_test_vars:
+          target_hosts: "{{ wf_test_host }}"
+          wu_pause_after: false
+          wf_tolerant: true
+
+    - name: Assert it passed no wf_wu_resumed on
+      ansible.builtin.assert:
+        that:
+          - wf_test.rc == 0
+          - wf_test.stats.wf_hosts == [wf_test_host]
+          - "'wf_wu_resumed' not in wf_test.stats"
+        fail_msg: "{{ wf_test | to_json }}"
+
+    - name: Pause Windows Update by hand
+      ansible.builtin.include_tasks: wf_step/run_step.yaml
+      vars:
+        wf_test_playbook: wu_pause
+        wf_test_passed_on: {}
+        wf_test_vars:
+          target_hosts: "{{ wf_test_host }}"
+          wu_pause_for: 1-w
+
+    - *wf_test_read_pause
+
+    - name: Assert it ran on target_hosts and paused the host
+      ansible.builtin.assert:
+        that:
+          - wf_test.rc == 0
+          - wf_test.recap | list == [wf_test_host]
+          - wf_test.stats.wf_wu_resumed == []
+          - wf_test_pause.result
+        fail_msg: "{{ wf_test | to_json }} - paused: {{ wf_test_pause.result }}"

@@ -4,14 +4,27 @@
 # Beyond 35 days, set wu_max_pause_days too: the pause is otherwise shortened
 # to the cap.
 #
-# Workflow: the step after wu_run.yaml.
+# Workflow: linked with "always" after wu_run.yaml. It runs on wf_hosts and on
+# the hosts resumed by wu_resume.yaml or by wu_run.yaml (win_workman_wu_unpause)
+# and passed on in wf_wu_resumed, including those that failed a step in between,
+# and takes them out of it; wf_report.yaml fails if any host is left there.
+# Without either list it runs on target_hosts. Passes on the length of the
+# pause of each host, which wf_report.yaml prints: a pause shortened to the cap
+# shows there.
 # Survey: wu_pause_for (text; default 1-m) a duration in days, weeks or calendar
 #           months: 10, 10-d, 2-w, 1-m; the end date is computed on the host
 #         wu_max_pause_days (text; default empty, cap unchanged) a duration in
 #           the same form: raise the cap first, e.g. 2-m with wu_pause_for 2-m
+#         wf_connect_timeout (int, 30): raise it after steps that restart hosts
 # Passes on: wf_hosts, wf_unreachable, wf_failed (see tasks/wf_step.yaml)
+#            wf_wu_resumed, without the hosts paused here
+#            wf_wu_pause_end, {host: end of the pause, UTC}
+#            wf_wu_pause_days, {host: length of the pause in days}
 - name: Windows Update pause
-  hosts: "{{ wf_hosts | default(target_hosts | default('win_managed' if 'win_managed' in groups else 'lab_win')) }}"
+  hosts: >-
+    {{ (wf_hosts | default([]) + wf_wu_resumed | default([])) | unique
+       if (wf_hosts is defined or wf_wu_resumed is defined)
+       else target_hosts | default('win_managed' if 'win_managed' in groups else 'lab_win') }}
   gather_facts: false
   vars:
     wu_pause_for: 1-m
@@ -38,3 +51,7 @@
         wf_step_tasks: >-
           {{ (['wu-max_pause_days-' ~ wu_max_pause_days] if wu_max_pause_days | string | length > 0 else [])
              + ['wu-pause-' ~ wu_pause_for] }}
+        wf_step_unmark: wf_wu_resumed
+        wf_step_publish:
+          wf_wu_pause_end: win_workman_pause_end_time
+          wf_wu_pause_days: win_workman_effective_pause_days

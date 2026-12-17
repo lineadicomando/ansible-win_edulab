@@ -11,12 +11,15 @@
 #
 # It also fails if hosts are still in maintenance mode (wf_locked): locked by
 # maint_lock.yaml and not unlocked by maint_unlock.yaml, which leaves there the
-# hosts it could not reach.
+# hosts it could not reach. Likewise if Windows Update was left resumed
+# (wf_wu_resumed): resumed by wu_resume.yaml or wu_run.yaml and not paused again
+# by wu_pause.yaml.
 #
 # Survey: wf_fail_on_unreachable (bool, false) also fail when hosts never
 #         answered; by default a PC switched off is reported, not a failure
-# Reads: wf_hosts, wf_unreachable, wf_failed, wf_locked, and the reports steps pass
-#        on (wf_wu_scan, wf_wu_report, wf_sysinfo, wf_w32time)
+# Reads: wf_hosts, wf_unreachable, wf_failed, wf_locked, wf_wu_resumed, and the
+#        reports steps pass on (wf_wu_scan, wf_wu_report, wf_wu_pause_end and
+#        wf_wu_pause_days, wf_sysinfo, wf_w32time)
 - name: Workflow report
   hosts: localhost
   gather_facts: false
@@ -25,6 +28,7 @@
     _unreachable: "{{ wf_unreachable | default([]) }}"
     _failed: "{{ wf_failed | default({}) }}"
     _locked: "{{ wf_locked | default([]) }}"
+    _wu_resumed: "{{ wf_wu_resumed | default([]) }}"
     _strict_unreachable: "{{ wf_fail_on_unreachable | default(false) | bool }}"
   tasks:
     - name: Report the hosts
@@ -37,6 +41,9 @@
           {%- endif -%}
           {%- if _locked -%}
             {%- set ns.lines = ns.lines + ['Still in maintenance mode: ' ~ _locked | join(', ')] -%}
+          {%- endif -%}
+          {%- if _wu_resumed -%}
+            {%- set ns.lines = ns.lines + ['Windows Update left resumed: ' ~ _wu_resumed | join(', ')] -%}
           {%- endif -%}
           {%- for h, why in _failed.items() -%}
             {%- set ns.lines = ns.lines + ['Failed ' ~ h ~ ': ' ~ why] -%}
@@ -66,6 +73,17 @@
           {{ ns.lines }}
       when: wf_wu_report | default({}) | length > 0
 
+    - name: Report the Windows Update pause
+      ansible.builtin.debug:
+        msg: >-
+          {%- set ns = namespace(lines=[]) -%}
+          {%- for h, end in wf_wu_pause_end.items() -%}
+            {%- set ns.lines = ns.lines + [h ~ ': paused until ' ~ end ~ ', '
+                ~ (wf_wu_pause_days | default({}))[h] | default('?') ~ ' days'] -%}
+          {%- endfor -%}
+          {{ ns.lines }}
+      when: wf_wu_pause_end | default({}) | length > 0
+
     - name: Report the Windows versions
       ansible.builtin.debug:
         msg: >-
@@ -90,12 +108,13 @@
           {{ ns.lines }}
       when: wf_w32time | default({}) | length > 0
 
-    - name: Fail if hosts failed or were left locked
+    - name: Fail if hosts failed or were left locked or resumed
       ansible.builtin.fail:
         msg: >-
           {{
             ([(_failed | length) ~ ' host(s) failed: ' ~ (_failed | list | join(', '))] if _failed | length > 0 else [])
             + (['still in maintenance mode: ' ~ _locked | join(', ')] if _locked | length > 0 else [])
+            + (['Windows Update left resumed: ' ~ _wu_resumed | join(', ')] if _wu_resumed | length > 0 else [])
             + (['never answered: ' ~ _unreachable | join(', ')] if (_strict_unreachable and _unreachable | length > 0) else [])
           }}
-      when: (_failed | length > 0) or (_locked | length > 0) or (_strict_unreachable and _unreachable | length > 0)
+      when: (_failed | length > 0) or (_locked | length > 0) or (_wu_resumed | length > 0) or (_strict_unreachable and _unreachable | length > 0)

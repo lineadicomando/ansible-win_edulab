@@ -78,7 +78,8 @@ strings joined by commas: `chrome,vscode`, `firefox-off`, `wol,openssh-harden`.
 
 The steps pass on to each other which hosts are left (`wf_hosts`), which
 never answered (`wf_unreachable`), which failed and why (`wf_failed`), and
-which are still locked (`wf_locked`). With `wf_tolerant: true` in the
+which are still locked (`wf_locked`) or have Windows Update resumed
+(`wf_wu_resumed`, by `wu_resume` or `wu_run` with `win_workman_wu_unpause`). With `wf_tolerant: true` in the
 workflow's extra variables (not in the templates, whose runs alone would then
 pass with PCs failed), a step succeeds even when some PCs fail, so one broken
 PC does not stop the others, and `wf_report.yaml` at the end fails if any did,
@@ -90,6 +91,11 @@ naming them. Typical chains (links "on success" unless marked):
 - **Security updates**: `wol` → `sysinfo` (os) → `wu_scan` → `maint_lock` →
   `wu_run` (security); then, *always*, `maint_unlock` → `wu_pause` (1-m) →
   `sysinfo` (os) → `wf_report`.
+- **Updates without maintenance mode**: `wol` → `maint_restart` (settle) →
+  `wu_resume` → `wu_run`; then, *always*, `wu_pause` → `wf_report`. `wu_pause`
+  runs on the PCs in `wf_wu_resumed`, those that failed `wu_run` included; give
+  it `wu_max_pause_days` with any pause beyond 35 days, or Windows shortens it
+  (`wf_report` prints each PC's pause end).
 - **Next Windows release**: `wol` → `sysinfo` (os-security-wu) → `maint_lock` →
   `wu_optional` (upgrades) → `wu_run` (security); then, *always*,
   `maint_unlock` → `sysinfo` (os) → `wf_report`.
@@ -103,5 +109,6 @@ When such a workflow exists, launch it rather than its steps one by one.
 
 - Say how it went host by host: done, failed (with the reason), unreachable.
   A PC that was off is not a failure of the work.
-- Hosts left locked (`wf_locked` in `wf_report`) need `maint_unlock.yaml`.
+- Hosts left locked (`wf_locked` in `wf_report`) need `maint_unlock.yaml`;
+  hosts left resumed (`Windows Update left resumed`) need `wu_pause.yaml`.
 - Write what was done in a report, as the skill win-edulab-reports says.

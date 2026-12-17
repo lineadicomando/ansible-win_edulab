@@ -1,10 +1,19 @@
 ---
 # Resumes Windows Update, clearing the pause set by wu_pause.yaml.
 #
+# Workflow: before wu_run.yaml, with wu_pause.yaml linked "always" after it,
+# so that the hosts that fail in between are paused again too. Marks the hosts
+# in wf_wu_resumed, those that failed the step included (the pause may be gone
+# all the same): wu_pause.yaml runs on them and takes them out, wf_report.yaml
+# fails if any is left. To leave updates on, set wu_pause_after: false.
+# Survey: wu_pause_after (bool, true) mark the hosts for wu_pause.yaml
 # Passes on: wf_hosts, wf_unreachable, wf_failed (see tasks/wf_step.yaml)
+#            wf_wu_resumed, with the hosts resumed here (wu_pause_after)
 - name: Windows Update resume
   hosts: "{{ wf_hosts | default(target_hosts | default('win_managed' if 'win_managed' in groups else 'lab_win')) }}"
   gather_facts: false
+  vars:
+    wu_pause_after: true
   tasks:
     - name: Resume Windows Update
       ansible.builtin.import_tasks: tasks/wf_step.yaml
@@ -12,3 +21,5 @@
         wf_step: wu-resume
         wf_step_tasks:
           - wu-resume
+        wf_step_mark: "{{ 'wf_wu_resumed' if wu_pause_after | bool else '' }}"
+        wf_step_mark_failed: true

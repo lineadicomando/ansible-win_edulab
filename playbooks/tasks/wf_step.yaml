@@ -21,6 +21,10 @@
 #   wf_wake               send Wake-on-LAN first, to the hosts with ansible_mac (false)
 #   wf_step_mark          name of a list passed on, to which the hosts that
 #                         completed the step are added (maint_lock: wf_locked)
+#   wf_step_mark_failed   (bool, false) also add the hosts that answered the
+#                         gate and then failed the step or lost the connection:
+#                         the step may have taken effect before failing
+#                         (wu_resume: wf_wu_resumed)
 #   wf_step_unmark        name of a list passed on, from which they are removed
 #   wf_step_publish       {name passed on: fact name}: the fact of each host that
 #                         has it, passed on as {host: value}
@@ -117,24 +121,27 @@
   run_once: true
   vars:
     _wf_outcome: >-
-      {%- set ns = namespace(ok=[], unreachable=[], failed={}) -%}
+      {%- set ns = namespace(ok=[], unreachable=[], failed={}, tried=[]) -%}
       {%- for h in ansible_play_hosts_all -%}
         {%- set st = hostvars[h].wf_host_state | default('failed') -%}
         {%- if h not in ansible_play_hosts -%}
           {%- set ns.failed = ns.failed | combine({h: wf_step ~ ': connection lost during the step'}) -%}
+          {%- set ns.tried = ns.tried + [h] -%}
         {%- elif st in ['ok', 'off'] -%}
           {%- set ns.ok = ns.ok + [h] -%}
         {%- elif st == 'unreachable' -%}
           {%- set ns.unreachable = ns.unreachable + [h] -%}
         {%- else -%}
           {%- set ns.failed = ns.failed | combine({h: hostvars[h].wf_host_error | default(wf_step ~ ': failed') | trim}) -%}
+          {%- set ns.tried = ns.tried + [h] -%}
         {%- endif -%}
       {%- endfor -%}
-      {{ {'ok': ns.ok, 'unreachable': ns.unreachable, 'failed': ns.failed} }}
+      {{ {'ok': ns.ok, 'unreachable': ns.unreachable, 'failed': ns.failed, 'tried': ns.tried} }}
     _wf_marks: >-
       {%- set ns = namespace(d={}) -%}
       {%- if wf_step_mark | default('') -%}
-        {%- set ns.d = ns.d | combine({wf_step_mark: (lookup('vars', wf_step_mark, default=[]) + _wf_outcome.ok) | unique}) -%}
+        {%- set marked = _wf_outcome.ok + (_wf_outcome.tried if wf_step_mark_failed | default(false) | bool else []) -%}
+        {%- set ns.d = ns.d | combine({wf_step_mark: (lookup('vars', wf_step_mark, default=[]) + marked) | unique}) -%}
       {%- endif -%}
       {%- if wf_step_unmark | default('') -%}
         {%- set ns.d = ns.d | combine({wf_step_unmark: lookup('vars', wf_step_unmark, default=[]) | difference(_wf_outcome.ok)}) -%}

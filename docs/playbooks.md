@@ -61,6 +61,8 @@ Names start with `wf_`, so a passed-on value wins over the next step's survey.
 | `wf_unreachable` | hosts that never answered, accumulated |
 | `wf_failed` | `{host: "step: reason"}`, accumulated |
 | `wf_locked` | added by `maint_lock`, removed by `maint_unlock` |
+| `wf_wu_resumed` | added by `wu_resume` (and `wu_run` with `win_workman_wu_unpause`), failed hosts included; removed by `wu_pause` |
+| `wf_wu_pause_end`, `wf_wu_pause_days` | `wu_pause`: `{host: end (UTC)}`, `{host: days}` |
 | `wf_wu_scan` | `wu_scan`: `{host: {build, pending, optional}}` |
 | `wf_wu_report` | `wu_run`, `wu_optional`: `{host: {build_before, build_after, installed, failed, reboot_required, …}}` |
 | `wf_sysinfo` | `sysinfo`: the sections in `sysinfo_publish` |
@@ -87,15 +89,15 @@ Defaults in parentheses; `_x` repeats the previous variable's prefix; `var:`/`va
 | `maintenance.yaml` | not a step: `wol`, then `restart-settle`, `lock`, `chkdsk`, `wim-scan`, `sfc`, `optimize` in a block, `lock-off`, `restart` in its `always`; no Windows Update, no `wim-repair` | a host lost half-way stays locked: `maint_unlock.yaml` |
 | **Windows Update** | | |
 | `wu_scan.yaml` | `wu-scan` (read only) | |
-| `wu_run.yaml` | `wu-run-<profile>`, retrying a round on busy Windows or a timed-out/stalled download | `wu_profile` (security\|full\|upgrades\|cat-a+b), `win_workman_wu_unpause` (false), `_max_rounds` (5), `_reboot_timeout` (1800), `_retries` (3), `_busy_timeout` (1800), `_stall_timeout` (900), `win_workman_restart` (true) |
+| `wu_run.yaml` | `wu-run-<profile>`, retrying a round on busy Windows or a timed-out/stalled download; with `win_workman_wu_unpause` marks `wf_wu_resumed` | `wu_profile` (security\|full\|upgrades\|cat-a+b), `win_workman_wu_unpause` (false), `_max_rounds` (5), `_reboot_timeout` (1800), `_retries` (3), `_busy_timeout` (1800), `_stall_timeout` (900), `win_workman_restart` (true) |
 | `wu_optional.yaml` | `wu-run-optional-<categories>`: feature update, preview cumulative, drivers | `wu_categories` (upgrades; updates, drivers, joined by `+`), `win_workman_wu_optional_timeout` (7200), `_stall_timeout` |
-| `wu_pause.yaml` | `wu-max_pause_days-…` (if set), `wu-pause-…` | `wu_pause_for` (1-m), `wu_max_pause_days` (empty; needed beyond 35 days) |
-| `wu_resume.yaml` | `wu-resume` | |
+| `wu_pause.yaml` | `wu-max_pause_days-…` (if set), `wu-pause-…`, on `wf_hosts` + `wf_wu_resumed` (else `target_hosts`); unmarks | `wu_pause_for` (1-m), `wu_max_pause_days` (empty; needed beyond 35 days), `wf_connect_timeout` (30) |
+| `wu_resume.yaml` | `wu-resume`; marks `wf_wu_resumed`, failed hosts included | `wu_pause_after` (true; false: mark nothing, leave updates on) |
 | `wu_sync_ui.yaml` | `wu-sync_ui` (skips hosts with nobody logged on) | |
 | **Information** | | |
 | `sysinfo.yaml` | `sysinfo-on[-<sections>]` | `sysinfo_sections` (empty = os-identity-hw-disk-net-wu), `sysinfo_publish` (os; fleet keeps 64 kB of stats) |
 | `time_check.yaml` | `w32time-info`, read only, fails no host for its offset | `win_workman_w32time_max_offset` (2) |
-| `wf_report.yaml` | none, on `localhost`: prints what steps passed on; fails on `wf_failed` or `wf_locked` | `wf_fail_on_unreachable` (false) |
+| `wf_report.yaml` | none, on `localhost`: prints what steps passed on; fails on `wf_failed`, `wf_locked` or `wf_wu_resumed` | `wf_fail_on_unreachable` (false) |
 | **Software and configuration** | | |
 | `software.yaml` | `software` (commas) or else `win_edulab_software` of the inventory | `software` (empty) |
 | `win_wm.yaml` | any task strings | `todo` (or the old `t`; `todo` wins) |
@@ -137,7 +139,9 @@ Field history behind some of these rules: [archive/playbooks-history.md](archive
 One job template per playbook, with the survey of its header and no `wf_tolerant`; each
 workflow sets `wf_tolerant: true` in its own extra variables. Links are "on success"
 unless marked. After `maint_lock`, every step that can fail must reach `maint_unlock`
-through "always" links (a stopped workflow starts only steps linked for it). `wf_report`
+through "always" links (a stopped workflow starts only steps linked for it); after
+`wu_resume` (or `wu_run` with `win_workman_wu_unpause`), likewise `wu_pause`, which
+runs on the hosts in `wf_wu_resumed` even if they failed in between. `wf_report`
 has no limit (it runs on `localhost`).
 
 ```
@@ -147,7 +151,11 @@ wol → maint_restart (settle) → maint_lock → maint_chkdsk → maint_wim_sca
 
 Security updates (with updates paused between runs: wu_run win_workman_wu_unpause=true)
 wol → sysinfo (os) → wu_scan → maint_lock → wu_run (security)
-      ─always→ maint_unlock → wu_pause (1-m) → sysinfo (os) ─always→ wf_report
+      ─always→ maint_unlock ─always→ wu_pause (1-m) → sysinfo (os) ─always→ wf_report
+
+Updates without maintenance mode (paused between runs)
+wol → maint_restart (settle) → wu_resume → wu_run (full)
+      ─always→ wu_pause (6-m, wu_max_pause_days 6-m) ─always→ wf_report
 
 Next Windows release (feature update offered as optional)
 wol → sysinfo (os-security-wu) → maint_lock → wu_optional (upgrades) → wu_run (security)

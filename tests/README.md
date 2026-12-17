@@ -35,7 +35,7 @@ Host variable: `vm_host` unless noted; default host in brackets.
 
 | File | What it tests | Hosts |
 |---|---|---|
-| `wf_step.yaml` | `playbooks/tasks/wf_step.yaml`: unanswered and failing hosts, `wf_tolerant`, what is passed on, a host lost half-way; `maint_lock`, `maint_unlock`, `wf_report` on top. Includes `wf_step/run_step.yaml` (one step as its own `ansible-playbook`, read through the `ansible.posix.json` callback) and `wf_step/ghost.yaml` (hosts `ghost`, never answers, and `lost`) | [teacher] |
+| `wf_step.yaml` | `playbooks/tasks/wf_step.yaml`: unanswered and failing hosts, `wf_tolerant`, what is passed on, a host lost half-way; `maint_lock`, `maint_unlock`, `wu_resume`, `wu_pause`, `wf_report` on top. Includes `wf_step/run_step.yaml` (one step as its own `ansible-playbook`, read through the `ansible.posix.json` callback) and `wf_step/ghost.yaml` (hosts `ghost`, never answers, and `lost`) | [teacher] |
 | `deploy.yaml` | `-e pb=` `veyon` (default), `seb_classroom`, `lab_coding`, `lab_cad` (long): what the playbook lists is installed | `test_hosts` [win_managed] |
 | `lock.yaml` | `lock` on/off, repeated calls, fallback users, `lock-reset`; about 40 min | [teacher] |
 | `web_lock.yaml` | `web_lock`: Internet cut by address and name, lab network and DNS kept, allowed address, refusals, firewall given back | [student01] |
