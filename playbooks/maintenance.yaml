@@ -25,10 +25,13 @@
 
     - name: Maintenance with the workstation locked
       block:
+        # A Repairable store is reported, not fatal: the host still gets sfc and
+        # optimize (the store is repaired apart, maint_wim_repair.yaml). -e wins.
         - name: Lock and check
           ansible.builtin.include_role:
             name: lineadicomando.win_workman.dispatcher
           vars:
+            win_workman_wim_scan_fail_on_repairable: false
             win_workman_tasks:
               - "restart-settle"
               - "lock"

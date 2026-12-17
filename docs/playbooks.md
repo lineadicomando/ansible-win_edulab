@@ -86,7 +86,7 @@ Defaults in parentheses; `_x` repeats the previous variable's prefix; `var:`/`va
 | `maint_wim_repair.yaml` | `wim-repair` (+ `file_copy-push`/`-remove` with an image); waits for Windows servicing, restarts first if a reboot is pending | `win_workman_wim_repair_source` (empty = WU), `_limit_access` (true), `_edition`, `_servicing_wait` (1800), `_timeout` (5400), `win_workman_restart` (true), `wim_repair_image` |
 | `maint_sfc.yaml` | `sfc`, restarting before/after when needed; fails a host past the timeout | `win_workman_restart` (true), `win_workman_sfc_timeout` (3600) |
 | `maint_optimize.yaml` | `optimize` | `win_workman_optimize_defrag` (false); var: `win_workman_optimize_volumes` |
-| `maintenance.yaml` | not a step: `wol`, then `restart-settle`, `lock`, `chkdsk`, `wim-scan`, `sfc`, `optimize` in a block, `lock-off`, `restart` in its `always`; no Windows Update, no `wim-repair` | a host lost half-way stays locked: `maint_unlock.yaml` |
+| `maintenance.yaml` | not a step: `wol`, then `restart-settle`, `lock`, `chkdsk`, `wim-scan`, `sfc`, `optimize` in a block (a Repairable store does not fail `wim-scan`), `lock-off`, `restart` in its `always`; no Windows Update, no `wim-repair` | a host lost half-way stays locked: `maint_unlock.yaml` |
 | **Windows Update** | | |
 | `wu_scan.yaml` | `wu-scan` (read only) | |
 | `wu_run.yaml` | `wu-run-<profile>`, retrying a round on busy Windows or a timed-out/stalled download; with `win_workman_wu_unpause` marks `wf_wu_resumed` | `wu_profile` (security\|full\|upgrades\|cat-a+b), `win_workman_wu_unpause` (false), `_max_rounds` (5), `_reboot_timeout` (1800), `_retries` (3), `_busy_timeout` (1800), `_stall_timeout` (900), `win_workman_restart` (true) |
