@@ -1,9 +1,8 @@
 ---
 name: win-edulab-inventory
-description: How an inventory of a lab of ansible-win_edulab is laid out -
-  the groups teachers, students and win_managed, the variables each PC needs
-  (address, MAC address for Wake-on-LAN), and where the lab's own settings go.
-  Read it before reading, adding or changing hosts or variables of a lab.
+description: Layout of a lab inventory of ansible-win_edulab - groups teachers,
+  students, win_managed, what each PC needs, where lab settings go. Read it before
+  reading or changing a lab's hosts or variables.
 ---
 
 # The inventory of a lab
@@ -93,11 +92,8 @@ ansible_ssh_common_args: >-
   -o ServerAliveCountMax=4
 ```
 
-A PC that restarts after updates can drop its SSH connection without closing
-it; without keepalives the run waits on it forever, and every run queued
-behind it on the same inventory waits too. With them the connection is closed
-in about a minute and the restart goes on. When reading an inventory that
-lacks them, say so and propose adding them.
+Without them a PC dropping SSH while it restarts hangs the run, and every run
+queued on the inventory. If an inventory lacks them, propose adding them.
 
 ## Changing an inventory
 

@@ -1,9 +1,8 @@
 ---
 name: win-edulab-reports
-description: Writing the report of an intervention on a lab - maintenance,
-  Windows Update, a repair, an incident, an audit, a change of configuration or
-  software - and keeping the state of each lab, in Fleet's documents. Read it
-  before writing or updating a report or the status of a lab.
+description: Writing the report of an intervention on a lab (maintenance, updates,
+  repair, incident, audit, configuration, software) and each lab's status, in
+  Fleet's documents. Read it before writing either.
 ---
 
 # Reports of interventions

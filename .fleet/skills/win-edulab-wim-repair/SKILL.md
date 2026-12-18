@@ -1,10 +1,8 @@
 ---
 name: win-edulab-wim-repair
-description: Repairing the component store of Windows (DISM /RestoreHealth) when
-  Windows Update is not enough - errors 0x800f081f, 0x800f0915, 0x800f0906, "the
-  source files could not be found" - which source to use, and how to have an
-  install.wim built from UUP dump on a Windows PC set apart. Read it before proposing
-  a source, an ISO or uupdump.net.
+description: Repairing the Windows component store (DISM /RestoreHealth) when
+  Windows Update is not enough - 0x800f081f, 0x800f0915, 0x800f0906, "source files
+  could not be found" - which source, ISO or UUP dump image. Read it before proposing one.
 ---
 
 # Repairing Windows with an image
@@ -60,15 +58,4 @@ Reading its pages to find a build is fine where the web is allowed.
 
 ## Doing it by hand
 
-When there is no template, the person can do it on a Windows PC of theirs, as
-administrator: download the package for the build, language and edition from
-uupdump.net ("Download and convert to ISO", with updates), unpack it in a path with no
-spaces, run `uup_download_windows.cmd`; from the ISO take `sources\install.wim`. Nothing
-else to install: the package brings its tools, and 7-Zip or Explorer opens the ISO.
-Then, on the PC to repair:
-
-```
-DISM /Online /Cleanup-Image /RestoreHealth /Source:wim:C:\path\install.wim:1 /LimitAccess
-DISM /Online /Cleanup-Image /ScanHealth
-sfc /scannow
-```
+When there is no template: [manual.md](manual.md).

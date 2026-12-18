@@ -38,7 +38,7 @@ project; each playbook's header lists its survey with types and defaults.
   *always* links (a stopped workflow starts only steps linked for it); after
   `wu_resume` (or `wu_run` with `win_workman_wu_unpause`), likewise
   `wu_pause`. `wf_report` is the last step, linked *always*.
-- The chains: the skill's "Workflows" section. A repair
+- The chains: [workflows.md](workflows.md). A repair
   (`maint_wim_repair`) goes behind an approval.
 
 ## Templates that use the store
