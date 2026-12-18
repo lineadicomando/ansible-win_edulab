@@ -82,7 +82,7 @@ Defaults in parentheses; `_x` repeats the previous variable's prefix; `var:`/`va
 | `maint_lock.yaml` | `lock`; marks `wf_locked` | `win_workman_mode_title`, `_text`, `_force_logoff` (true) |
 | `maint_unlock.yaml` | `lock-off`, on `wf_locked` (else `wf_hosts`/`target_hosts`); unmarks | `wf_connect_timeout` (30): raise after restarts |
 | `maint_chkdsk.yaml` | `chkdsk` (online `/scan`) | var: `win_workman_chkdsk_volumes` ([C]) |
-| `maint_wim_scan.yaml` | `wim-scan`; fails a host past the timeout, saying what servicing did | `win_workman_wim_scan_fail_on_repairable` (false: a Repairable store is reported, the host goes on), `win_workman_wim_timeout` (2700) |
+| `maint_wim_scan.yaml` | `wim-scan`; fails a host past the timeout, saying what servicing did | `win_workman_wim_scan_fail_on_repairable` (false: a Repairable store is reported, the host goes on), `win_workman_wim_timeout` (2700), `wim_scan_report_only` (false: true after updates, a failed scan only reported) |
 | `maint_wim_repair.yaml` | `wim-repair` (+ `file_copy-push` with an image, its folder removed afterwards, also on failure); waits for Windows servicing, restarts first if a reboot is pending | `win_workman_wim_repair_source` (empty = WU), `_limit_access` (true), `_edition`, `_servicing_wait` (1800), `_timeout` (5400), `win_workman_restart` (true), `wim_repair_image` |
 | `maint_sfc.yaml` | `sfc`, restarting before/after when needed; fails a host past the timeout | `win_workman_restart` (true), `win_workman_sfc_timeout` (3600) |
 | `maint_optimize.yaml` | `optimize` | `win_workman_optimize_defrag` (false); var: `win_workman_optimize_volumes` |
@@ -142,7 +142,9 @@ unless marked. After `maint_lock`, every step that can fail must reach `maint_un
 through "always" links (a stopped workflow starts only steps linked for it); after
 `wu_resume` (or `wu_run` with `win_workman_wu_unpause`), likewise `wu_pause`, which
 runs on the hosts in `wf_wu_resumed` even if they failed in between. `wf_report`
-has no limit (it runs on `localhost`).
+has no limit (it runs on `localhost`). `maint_wim_scan (report only)` is the
+`maint_wim_scan` template with `wim_scan_report_only: true`: what the updates left in
+the component store, without failing the workflow (Repairable → the repair workflow).
 
 ```
 Monthly maintenance
@@ -150,16 +152,16 @@ wol → maint_restart (settle) → maint_lock → maint_chkdsk → maint_wim_sca
       ─always→ maint_unlock ─always→ maint_restart (always) ─always→ wf_report
 
 Security updates (with updates paused between runs: wu_run win_workman_wu_unpause=true)
-wol → sysinfo (os) → wu_scan → maint_lock → wu_run (security)
+wol → sysinfo (os) → wu_scan → maint_lock → wu_run (security) → maint_wim_scan (report only)
       ─always→ maint_unlock ─always→ wu_pause (1-m) → sysinfo (os) ─always→ wf_report
 
 Updates without maintenance mode (paused between runs)
-wol → maint_restart (settle) → wu_resume → wu_run (full)
+wol → maint_restart (settle) → wu_resume → wu_run (full) → maint_wim_scan (report only)
       ─always→ wu_pause (6-m, wu_max_pause_days 6-m) ─always→ wf_report
 
 Next Windows release (feature update offered as optional)
 wol → sysinfo (os-security-wu) → maint_lock → wu_optional (upgrades) → wu_run (security)
-      ─always→ maint_unlock ─always→ sysinfo (os) ─always→ wf_report
+      → maint_wim_scan (report only) ─always→ maint_unlock ─always→ sysinfo (os) ─always→ wf_report
 
 Component store repair
 wol → maint_wim_scan → [approval] maint_wim_repair → maint_sfc ─always→ wf_report

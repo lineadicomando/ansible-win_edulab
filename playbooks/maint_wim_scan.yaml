@@ -7,9 +7,13 @@
 # Windows no longer holds up the step for the whole lab.
 #
 # Workflow: before maint_sfc.yaml, or before an approval and
-# maint_wim_repair.yaml.
+# maint_wim_repair.yaml; after wu_run.yaml / wu_optional.yaml with
+# wim_scan_report_only, to see what the updates left in the store: a host
+# whose scan fails (past the timeout, typically while Windows still services the
+# update) is reported in the summary and goes on, and the workflow does not fail.
 # Survey: win_workman_wim_scan_fail_on_repairable (bool, false; true fails it),
-#         win_workman_wim_timeout (int, 2700; 0: no limit)
+#         win_workman_wim_timeout (int, 2700; 0: no limit),
+#         wim_scan_report_only (bool, false)
 # Passes on: wf_hosts, wf_unreachable, wf_failed (see tasks/wf_step.yaml)
 - name: Component store scan
   hosts: "{{ wf_hosts | default(target_hosts | default('win_managed' if 'win_managed' in groups else 'lab_win')) }}"
@@ -19,6 +23,7 @@
       ansible.builtin.import_tasks: tasks/wf_step.yaml
       vars:
         wf_step: wim-scan
+        wf_step_report_only: "{{ wim_scan_report_only | default(false) | bool }}"
         # Below the role's default (true); a survey value, an extra var, wins
         win_workman_wim_scan_fail_on_repairable: false
         wf_step_tasks:

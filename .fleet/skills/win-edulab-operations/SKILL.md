@@ -27,7 +27,7 @@ playbook below, then to the template that runs it on the inventory wanted
 | `maint_lock.yaml` | maintenance mode: logs users off, logons restricted, a notice on the logon screen | title, text, force logoff |
 | `maint_unlock.yaml` | gives back what `maint_lock` saved; the user list is back on the logon screen without a restart | |
 | `maint_chkdsk.yaml` | online disk check, no restart | |
-| `maint_wim_scan.yaml` | DISM /ScanHealth of the component store; a *Repairable* PC is reported and goes on to the next steps | fail on repairable (false; true stops such a PC) |
+| `maint_wim_scan.yaml` | DISM /ScanHealth of the component store; a *Repairable* PC is reported and goes on to the next steps | fail on repairable (false; true stops such a PC); report only (false; true after updates: a PC whose scan fails is reported, not failed) |
 | `maint_wim_repair.yaml` | DISM /RestoreHealth: long, up to an hour a PC | source, or `wim_repair_image` (skill win-edulab-wim-repair) |
 | `maint_sfc.yaml` | sfc /scannow, says which files it repaired; restarts a PC with a reboot pending, and again when the repair needs it | `win_workman_restart`: false avoids both restarts |
 | `maint_optimize.yaml` | what Windows does by media type: retrim on SSDs, analysis *and* defragmentation on HDDs (long); there is no analysis alone | `win_workman_optimize_defrag`: defragment SSDs too (not recommended); false does not spare HDDs |
@@ -89,18 +89,21 @@ naming them. Typical chains (links "on success" unless marked):
   → `maint_chkdsk` → `maint_wim_scan` → `maint_sfc` → `maint_optimize`;
   then, *always*, `maint_unlock` → `maint_restart` (always) → `wf_report`.
 - **Security updates**: `wol` → `sysinfo` (os) → `wu_scan` → `maint_lock` →
-  `wu_run` (security); then, *always*, `maint_unlock` → `wu_pause` (1-m) →
+  `wu_run` (security) → `maint_wim_scan` (report only); then, *always*, `maint_unlock` → `wu_pause` (1-m) →
   `sysinfo` (os) → `wf_report`.
 - **Updates without maintenance mode**: `wol` → `maint_restart` (settle) →
-  `wu_resume` → `wu_run`; then, *always*, `wu_pause` → `wf_report`. `wu_pause`
+  `wu_resume` → `wu_run` → `maint_wim_scan` (report only); then, *always*, `wu_pause` → `wf_report`. `wu_pause`
   runs on the PCs in `wf_wu_resumed`, those that failed `wu_run` included; give
   it `wu_max_pause_days` with any pause beyond 35 days, or Windows shortens it
   (`wf_report` prints each PC's pause end).
 - **Next Windows release**: `wol` → `sysinfo` (os-security-wu) → `maint_lock` →
-  `wu_optional` (upgrades) → `wu_run` (security); then, *always*,
+  `wu_optional` (upgrades) → `wu_run` (security) → `maint_wim_scan` (report
+  only); then, *always*,
   `maint_unlock` → `sysinfo` (os) → `wf_report`.
 - **Component store repair**: `wol` → `maint_wim_scan` → [approval]
   `maint_wim_repair` → `maint_sfc`; *always* `wf_report`.
+- `maint_wim_scan` (report only) after updates: a template with `wim_scan_report_only:
+  true` in its extra variables; a *Repairable* PC it shows goes to the repair workflow.
 - **Clocks**: `wol` → `time_check` → `time_sync`; *always* `wf_report`.
 
 When such a workflow exists, launch it rather than its steps one by one.

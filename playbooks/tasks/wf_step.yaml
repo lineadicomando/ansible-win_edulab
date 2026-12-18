@@ -30,6 +30,12 @@
 #                         the tasks on every host that answered the gate, also
 #                         when they failed: removing what the step copied. Its
 #                         errors are reported and do not change the outcome
+#   wf_step_report_only   (bool, false) the step only reports: a host that
+#                         fails it (not one unreachable or lost) is listed in
+#                         the summary and its message shown, but is passed on
+#                         in wf_hosts, not recorded in wf_failed, and does not
+#                         fail. For a check at the end of a workflow, which
+#                         should not turn a run that did its work into a failure
 #   wf_step_publish       {name passed on: fact name}: the fact of each host that
 #                         has it, passed on as {host: value}
 #   wf_step_publish_keys  keep only these top-level keys of each published fact
@@ -139,7 +145,7 @@
         {%- if h not in ansible_play_hosts -%}
           {%- set ns.failed = ns.failed | combine({h: wf_step ~ ': connection lost during the step'}) -%}
           {%- set ns.tried = ns.tried + [h] -%}
-        {%- elif st in ['ok', 'off'] -%}
+        {%- elif st in ['ok', 'off'] or (st == 'failed' and _wf_report_only) -%}
           {%- set ns.ok = ns.ok + [h] -%}
         {%- elif st == 'unreachable' -%}
           {%- set ns.unreachable = ns.unreachable + [h] -%}
@@ -149,6 +155,7 @@
         {%- endif -%}
       {%- endfor -%}
       {{ {'ok': ns.ok, 'unreachable': ns.unreachable, 'failed': ns.failed, 'tried': ns.tried} }}
+    _wf_report_only: "{{ wf_step_report_only | default(false) | bool }}"
     _wf_marks: >-
       {%- set ns = namespace(d={}) -%}
       {%- if wf_step_mark | default('') -%}
@@ -191,13 +198,16 @@
           ~ ' of ' ~ (ansible_play_hosts_all | length) ~ ' host(s) completed']
         + (['Already off: ' ~ _wf_off | join(', ')] if _wf_off else [])
         + (['Unreachable: ' ~ _wf_unreach | join(', ')] if _wf_unreach else [])
-        + (['Failed: ' ~ _wf_failed_hosts | join(', ')] if _wf_failed_hosts else [])
+        + ([('Reported, not failed: ' if wf_step_report_only | default(false) | bool else 'Failed: ')
+             ~ _wf_failed_hosts | join(', ')] if _wf_failed_hosts else [])
+        + (_wf_failed_msgs if wf_step_report_only | default(false) | bool else [])
       }}
   run_once: true
   vars:
     _wf_off: "{{ ansible_play_hosts_all | map('extract', hostvars) | selectattr('wf_host_state', 'eq', 'off') | map(attribute='inventory_hostname') | list }}"
     _wf_unreach: "{{ ansible_play_hosts_all | map('extract', hostvars) | selectattr('wf_host_state', 'eq', 'unreachable') | map(attribute='inventory_hostname') | list }}"
     _wf_failed_hosts: "{{ ansible_play_hosts_all | map('extract', hostvars) | selectattr('wf_host_state', 'eq', 'failed') | map(attribute='inventory_hostname') | list }}"
+    _wf_failed_msgs: "{{ ansible_play_hosts_all | map('extract', hostvars) | selectattr('wf_host_state', 'eq', 'failed') | map(attribute='wf_host_error') | map('trim') | list }}"
 
 - name: Fail the hosts that did not complete the step
   ansible.builtin.fail:
@@ -205,6 +215,7 @@
   when:
     - not (wf_tolerant | default(false) | bool)
     - wf_host_state not in ['ok', 'off']
+    - not (wf_step_report_only | default(false) | bool and wf_host_state == 'failed')
 
 # Ansible resumes a cleared host at the task after the one it lost, but the
 # linear strategy only picks up such tasks once past the last task of the play:

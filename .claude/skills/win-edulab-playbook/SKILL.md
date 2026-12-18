@@ -41,7 +41,8 @@ Optional inputs: `wf_wake` (Wake-on-LAN first), `wf_step_mark`/`wf_step_unmark` 
 list passed on as `wf_locked`, `wf_wu_resumed`; `wf_step_mark_failed` marks the failed
 hosts too), `wf_step_publish` (+`wf_step_publish_keys`; per-host fact
 passed on as `wf_wu_report`), `wf_step_cleanup` (tasks file in `playbooks/tasks/`
-run after the tasks also when they fail: `maint_wim_repair.yaml` removes its image),
+run after the tasks also when they fail: `maint_wim_repair.yaml` removes its image), `wf_step_report_only` (a failing host is
+reported, passed on, not failed: `maint_wim_scan` after updates),
 `wf_off_is_done` (a silent host has done the step:
 `shutdown.yaml`).
 
