@@ -1,0 +1,20 @@
+---
+# wf_step_cleanup of maint_wim_repair.yaml: removes the folder the image was copied
+# to (4.8-7.2 GB), also when the repair failed or stopped on its timeout. An ISO
+# still mounted (the repair dismounts it, unless it was killed) is dismounted first,
+# or Windows would refuse to delete it. file_copy-remove cannot do it: it never
+# removes an absolute destination folder.
+- name: Remove the copied image
+  ansible.windows.win_powershell:
+    script: |
+      param([string]$Dir)
+      $Ansible.Changed = $false
+      if (-not (Test-Path -LiteralPath $Dir)) { return }
+      Get-ChildItem -LiteralPath $Dir -Filter *.iso -File | ForEach-Object {
+        Dismount-DiskImage -ImagePath $_.FullName -ErrorAction SilentlyContinue | Out-Null
+      }
+      Remove-Item -LiteralPath $Dir -Recurse -Force
+      $Ansible.Changed = $true
+    parameters:
+      Dir: "{{ _wim_repair_dir }}"
+  ignore_errors: true

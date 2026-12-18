@@ -26,6 +26,10 @@
 #                         the step may have taken effect before failing
 #                         (wu_resume: wf_wu_resumed)
 #   wf_step_unmark        name of a list passed on, from which they are removed
+#   wf_step_cleanup       tasks file (path relative to playbooks/tasks/) run after
+#                         the tasks on every host that answered the gate, also
+#                         when they failed: removing what the step copied. Its
+#                         errors are reported and do not change the outcome
 #   wf_step_publish       {name passed on: fact name}: the fact of each host that
 #                         has it, passed on as {host: value}
 #   wf_step_publish_keys  keep only these top-level keys of each published fact
@@ -96,23 +100,31 @@
     wf_host_state: "{{ 'ok' if _wf_gate is not failed else ('off' if wf_off_is_done | default(false) | bool else 'unreachable') }}"
     wf_host_error: "{{ (wf_step ~ ': unreachable, ' ~ (_wf_gate.msg | default(''))) if _wf_gate is failed else '' }}"
 
+# The cleanup sits in an outer block: the condition of the inner one, read again
+# for each task under it, turns false once its rescue records the failure.
 - name: Run the step
   when:
-    - wf_host_state == 'ok'
+    - _wf_gate is not failed
     - wf_step_tasks | default([]) | length > 0
   block:
     - name: Run the win_workman tasks
-      ansible.builtin.include_role:
-        name: lineadicomando.win_workman.dispatcher
-      vars:
-        win_workman_tasks: "{{ wf_step_tasks }}"
-  rescue:
-    - name: Record the failure of the host
-      ansible.builtin.set_fact:
-        wf_host_state: failed
-        wf_host_error: >-
-          {{ wf_step }}: {{ ansible_failed_task.name | default('task') }}:
-          {{ ansible_failed_result.msg | default('failed') }}
+      block:
+        - name: Run the win_workman tasks
+          ansible.builtin.include_role:
+            name: lineadicomando.win_workman.dispatcher
+          vars:
+            win_workman_tasks: "{{ wf_step_tasks }}"
+      rescue:
+        - name: Record the failure of the host
+          ansible.builtin.set_fact:
+            wf_host_state: failed
+            wf_host_error: >-
+              {{ wf_step }}: {{ ansible_failed_task.name | default('task') }}:
+              {{ ansible_failed_result.msg | default('failed') }}
+  always:
+    - name: Clean up after the step
+      ansible.builtin.include_tasks: "{{ wf_step_cleanup }}"
+      when: wf_step_cleanup | default('') | length > 0
 
 - name: Pass the outcome of the step on
   ansible.builtin.set_stats:

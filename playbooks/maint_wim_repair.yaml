@@ -12,9 +12,10 @@
 # Limit the run to the PCs that maint_wim_scan found repairable. The copy goes to
 # wim_repair under the remote temporary directory (C:\Windows\Temp\ansible), which
 # only SYSTEM and Administrators can write: a user able to swap the image would choose
-# what DISM installs. When the repair fails the copy stays there; a new run finds it
-# and removes it at the end. Earlier versions copied to C:\win_workman_repair, which
-# users could write: delete it if a failed run left it behind.
+# what DISM installs. The folder is removed after the repair, also when it fails
+# (tasks/wim_repair_cleanup.yaml); a host whose connection drops keeps it until the
+# next run. Earlier versions copied to C:\win_workman_repair, which users could
+# write: delete it if a failed run left it behind.
 #
 # Survey: win_workman_wim_repair_source (text, empty = Windows Update), e.g.
 #         wim:C:\Windows\Temp\install.wim:1; win_workman_wim_repair_limit_access
@@ -32,6 +33,7 @@
   gather_facts: false
   vars:
     _image: "{{ wim_repair_image | default('', true) | trim }}"
+    _wim_repair_dir: "{{ win_workman_remote_tmp | default('C:\\Windows\\Temp\\ansible') }}\\wim_repair"
   tasks:
     - name: Check the image
       ansible.builtin.assert:
@@ -58,8 +60,7 @@
       vars:
         _iso: "{{ _image is match('.*[.]iso$') }}"
         _storage: "{{ win_workman_storage_path | default(lookup('env', 'HOME') ~ '/win_workman_storage') }}"
-        _remote_tmp: C:\Windows\Temp\ansible
-        _dir: "{{ win_workman_remote_tmp | default(_remote_tmp) }}\\wim_repair\\"
+        _dir: "{{ _wim_repair_dir }}\\"
       when: _image | length > 0
 
     # An extra var, even an empty one from a survey, wins over the fact above
@@ -74,4 +75,5 @@
       ansible.builtin.import_tasks: tasks/wf_step.yaml
       vars:
         wf_step: wim-repair
-        wf_step_tasks: "{{ ['file_copy-push', 'wim-repair', 'file_copy-remove'] if _image | length > 0 else ['wim-repair'] }}"
+        wf_step_tasks: "{{ ['file_copy-push', 'wim-repair'] if _image | length > 0 else ['wim-repair'] }}"
+        wf_step_cleanup: "{{ 'wim_repair_cleanup.yaml' if _image | length > 0 else '' }}"
