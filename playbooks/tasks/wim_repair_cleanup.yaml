@@ -13,8 +13,14 @@
       Get-ChildItem -LiteralPath $Dir -Filter *.iso -File | ForEach-Object {
         Dismount-DiskImage -ImagePath $_.FullName -ErrorAction SilentlyContinue | Out-Null
       }
-      Remove-Item -LiteralPath $Dir -Recurse -Force
-      $Ansible.Changed = $true
+      # A folder that cannot be removed (a file still in use) is reported, not a
+      # failure: the repair's own outcome is what the run reports on.
+      try {
+        Remove-Item -LiteralPath $Dir -Recurse -Force -ErrorAction Stop
+        $Ansible.Changed = $true
+      } catch {
+        $Ansible.Changed = $true
+        Write-Warning "Could not remove ${Dir}: $($_.Exception.Message)"
+      }
     parameters:
       Dir: "{{ _wim_repair_dir }}"
-  ignore_errors: true
