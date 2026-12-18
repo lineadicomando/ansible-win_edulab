@@ -45,6 +45,8 @@ A report records one intervention and is not changed afterwards:
    what was done or is left to do.
 4. **To do**: what is left, and for whom.
 5. **Runs**: the runs of Fleet it is based on, as links (`fleet:run/<id>`).
+   A host links to its page (`fleet:host/<id>`), a dossier or another
+   report to the document (`fleet:doc/<path>`).
 
 Then add a line at the top of the lab's `README.md`, and bring `status.md`
 up to date (what is installed, the Windows release, the hosts with open

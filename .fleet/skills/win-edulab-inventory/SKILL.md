@@ -29,7 +29,10 @@ host_vars/<HOST>.yaml            what one PC does differently
 - A set of classroom PCs has no teacher/student split: one flat group, and
   `win_managed` lists the PCs ready for Ansible.
 - Other groups may say something the playbooks read: a licence, a set of
-  software (`win_edulab_software` in a group's vars), a spare PC.
+  software (`win_edulab_software` in a group's vars), a spare PC, a lab
+  (`lab_cad`, `lab_coding`, read by the playbooks of the same name).
+- An older inventory may call `win_managed` `lab_win`: the playbooks fall
+  back to it. Propose the rename, do not mix the two.
 
 ```yaml
 all:
@@ -58,12 +61,31 @@ all:
 - Its account and keys come from `group_vars/all`, its passwords from the
   credentials and secret variables of Fleet, never written in the files.
 
+## The settings of the whole lab
+
+`group_vars/all/vars.yaml` carries what every playbook reads:
+
+- `ansible_user`: the maintenance account (a local administrator).
+- `ansible_broadcast`: the broadcast address of the lab's network, where
+  `wol.yaml` sends its packets.
+- `ansible_ssh_private_key_file` and `ansible_ssh_pub_key_path`: never the
+  same file; the public one is written to every PC.
+- `win_workman_restart_timeout`: how long a restart may take before the PC
+  fails (raise it for slow boots after updates).
+- `win_workman_domain_*` for `domain_join.yaml`; the admin password is a
+  secret.
+
 ## The connection
 
 `group_vars/win_managed/vars.yaml` says how Ansible reaches the PCs:
-`ansible_connection: ssh`, `ansible_shell_type: powershell`, and
-`ansible_ssh_common_args`. The latter must carry keepalives, next to any other
-`-o` option:
+`ansible_connection: ssh`, `ansible_shell_type: powershell` and
+`ansible_remote_tmp: C:\Windows\Temp\ansible`, a folder only SYSTEM and
+the administrators can write (installers and repair images are copied
+there: in a folder users can write, one could swap them). Without
+`win_managed` a PC has no connection settings and is treated as Linux.
+
+`ansible_ssh_common_args` (in `group_vars/all` or `group_vars/win_managed`)
+must carry keepalives, next to any other `-o` option:
 
 ```yaml
 ansible_ssh_common_args: >-
