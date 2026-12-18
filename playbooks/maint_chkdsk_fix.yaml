@@ -1,0 +1,28 @@
+---
+# Offline disk repair (chkdsk-fix): schedules at the next boot the repair that
+# maint_chkdsk asks for, only on the volumes that need it (dirty or not healthy,
+# as the online scan leaves them), restarts and scans again. A spotfix takes
+# seconds at boot; a full check (chkdsk_fix_force) minutes to hours on a large disk.
+# Nobody at the PC can skip it (win_workman_chkdsk_fix_countdown, 0).
+#
+# Not a step after maint_chkdsk in one workflow: the hosts it fails are no longer
+# in wf_hosts. Run it on its own, on the PCs maint_chkdsk failed or on a lab.
+# Variables: win_workman_chkdsk_volumes (list, [C]), a list: set it in the
+#            inventory or in the template's variables, not in a survey
+# Survey: chkdsk_fix_restart (bool, true; false: the repair runs at the next
+#         boot of the PC, and nothing checks it),
+#         chkdsk_fix_force (bool, false; true: a full check on healthy volumes too)
+# Passes on: wf_hosts, wf_unreachable, wf_failed (see tasks/wf_step.yaml)
+- name: Disk repair
+  hosts: "{{ wf_hosts | default(target_hosts | default('win_managed' if 'win_managed' in groups else 'lab_win')) }}"
+  gather_facts: false
+  vars:
+    chkdsk_fix_restart: true
+    chkdsk_fix_force: false
+  tasks:
+    - name: Repair the disks at boot
+      ansible.builtin.import_tasks: tasks/wf_step.yaml
+      vars:
+        wf_step: chkdsk_fix
+        wf_step_tasks:
+          - "chkdsk-fix{{ '-restart' if chkdsk_fix_restart | bool else '' }}{{ '-force' if chkdsk_fix_force | bool else '' }}"

@@ -86,6 +86,7 @@ Defaults in parentheses; `_x` repeats the previous variable's prefix; `var:`/`va
 | `maint_lock.yaml` | `lock`; marks `wf_locked` | `win_workman_mode_title`, `_text`, `_force_logoff` (true) |
 | `maint_unlock.yaml` | `lock-off`, on `wf_locked` (else `wf_hosts`/`target_hosts`); unmarks | `wf_connect_timeout` (30): raise after restarts |
 | `maint_chkdsk.yaml` | `chkdsk` (online `/scan`) | var: `win_workman_chkdsk_volumes` ([C]) |
+| `maint_chkdsk_fix.yaml` | `chkdsk-fix[-restart][-force]`: the offline repair `maint_chkdsk` asks for, at boot, on the volumes that need it, then a new scan; not after `maint_chkdsk` in one workflow (the hosts it fails leave `wf_hosts`) | `chkdsk_fix_restart` (true), `chkdsk_fix_force` (false: true is a full check on healthy volumes too); var: `win_workman_chkdsk_volumes` |
 | `maint_wim_scan.yaml` | `wim-scan`; fails a host past the timeout, saying what servicing did | `win_workman_wim_scan_fail_on_repairable` (false: a Repairable store is reported, the host goes on), `win_workman_wim_timeout` (2700), `wim_scan_report_only` (false: true after updates, a failed scan only reported) |
 | `maint_wim_repair.yaml` | `wim-repair` (+ `file_copy-push` with an image, its folder removed afterwards, also on failure); waits for Windows servicing, restarts first if a reboot is pending | `win_workman_wim_repair_source` (empty = WU), `_limit_access` (true), `_edition`, `_servicing_wait` (1800), `_timeout` (5400), `win_workman_restart` (true), `wim_repair_image` |
 | `maint_sfc.yaml` | `sfc`, restarting before/after when needed; fails a host past the timeout | `win_workman_restart` (true), `win_workman_sfc_timeout` (3600) |
@@ -169,6 +170,9 @@ wol → sysinfo (os-security-wu) → maint_lock → wu_optional (upgrades) → w
 
 Component store repair
 wol → maint_wim_scan → [approval] maint_wim_repair → maint_sfc ─always→ wf_report
+
+Disk repair (PCs maint_chkdsk failed: "needs an offline repair")
+wol → maint_restart (settle) → maint_chkdsk_fix ─always→ wf_report
 
 Clocks (Monday mornings, after holidays)
 wol → time_check → time_sync ─always→ wf_report

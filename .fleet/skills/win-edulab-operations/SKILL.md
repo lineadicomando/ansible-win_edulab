@@ -2,7 +2,7 @@
 name: win-edulab-operations
 description: Operating the Windows PCs of school labs with the playbooks of
   ansible-win_edulab - waking them, installing software, Windows Update,
-  maintenance (lock, chkdsk, sfc, DISM, optimize, unlock), clocks, Veyon,
+  maintenance (lock, chkdsk and its repair at boot, sfc, DISM, optimize, unlock), clocks, Veyon,
   shutdown - as job templates and workflows of Fleet. Read it before launching
   any of them, to choose which one does what is asked, or to read what a run
   of them passed on.
@@ -31,7 +31,8 @@ header lists them all with type and default.
 | **Maintenance** | | |
 | `maint_lock.yaml` | maintenance mode: logs users off, logon restricted to administrators, a notice on the logon screen | `win_workman_mode_title`, `win_workman_mode_text`, `win_workman_mode_force_logoff` (true) |
 | `maint_unlock.yaml` | gives back what `maint_lock` saved, on the hosts in `wf_locked`; the user list is back on the logon screen without a restart | `wf_connect_timeout`: raise it after steps that restart PCs |
-| `maint_chkdsk.yaml` | online disk check (`chkdsk /scan`), no restart; a volume with errors fails the PC | volumes: a list, in the inventory or the template's variables |
+| `maint_chkdsk.yaml` | online disk check (`chkdsk /scan`), no restart; errors it can fix are fixed online; a volume needing an offline repair fails the PC | volumes: a list, in the inventory or the template's variables |
+| `maint_chkdsk_fix.yaml` | that offline repair: scheduled at boot only on the volumes that need it, a restart, a new scan; a spotfix takes seconds, nobody at the PC can skip it | `chkdsk_fix_restart` (true; false: repaired at the PC's next boot, unchecked), `chkdsk_fix_force` (false; true: a full check on healthy volumes too, minutes to hours) |
 | `maint_wim_scan.yaml` | DISM /ScanHealth of the component store; a *Repairable* PC, or one whose scan runs past the timeout, is reported and goes on to the next steps | `win_workman_wim_scan_fail_on_repairable` (false), `win_workman_wim_timeout` (2700 s), `wim_scan_report_only` (false; true after updates: a PC whose scan fails is reported, not failed) |
 | `maint_wim_repair.yaml` | DISM /RestoreHealth: long, up to an hour a PC | `wim_repair_image` or `win_workman_wim_repair_source` (empty: Windows Update), skill win-edulab-wim-repair |
 | `maint_sfc.yaml` | sfc /scannow, says which files it repaired; restarts a PC with a reboot pending, and again when the repair needs it | `win_workman_restart` (true; false avoids both restarts), `win_workman_sfc_timeout` (3600 s) |
@@ -85,7 +86,7 @@ alone (`shutdown-no_wait`) counts a PC already off as done.
   group (`students`, `teachers`) or some PCs, not a whole lab by default.
   `wf_report.yaml` runs on the controller: no limit, or one that keeps
   `localhost`.
-- **Users see it.** `maint_lock`, `maint_restart`, `maint_sfc`, `shutdown`,
+- **Users see it.** `maint_lock`, `maint_restart`, `maint_sfc`, `maint_chkdsk_fix`, `shutdown`,
   `autologon`, `wu_run` and `wu_optional` log users off or restart PCs: not
   during lessons unless the person says so. A lock is always paired with an
   unlock, a resume with a pause.
@@ -130,6 +131,10 @@ success" unless marked):
   only); then, *always*, `maint_unlock` → `sysinfo` (os) → `wf_report`.
 - **Component store repair**: `wol` → `maint_wim_scan` → [approval]
   `maint_wim_repair` → `maint_sfc`; *always* `wf_report`.
+- **Disk repair**, for the PCs `maint_chkdsk` failed ("needs an offline
+  repair"): `wol` → `maint_restart` (settle) → `maint_chkdsk_fix`; *always*
+  `wf_report`. Not a step after `maint_chkdsk`: the PCs it fails leave
+  `wf_hosts`. A repair scheduled by mistake: `win_wm.yaml` with `chkdsk-cancel`.
 - **Clocks** (Monday mornings, after holidays): `wol` → `time_check` →
   `time_sync`; *always* `wf_report`.
 
