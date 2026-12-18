@@ -10,7 +10,8 @@ locked (`wf_locked`) or have Windows Update resumed (`wf_wu_resumed`, by
 `wu_resume` or `wu_run` with `win_workman_wu_unpause`). Some steps pass on
 reports too, which `wf_report` prints: `wf_wu_scan`, `wf_wu_report` (build
 before and after, updates installed and failed), `wf_wu_pause_end`,
-`wf_sysinfo`, `wf_w32time`. With `wf_tolerant: true` in the workflow's extra
+`wf_sysinfo`, `wf_w32time`, `wf_optimize` (volumes skipped because Windows was
+optimizing them). With `wf_tolerant: true` in the workflow's extra
 variables (not in the templates, whose runs alone would then pass with PCs
 failed), a step succeeds even when some PCs fail, so one broken PC does not
 stop the others, and `wf_report.yaml` at the end fails if any did, naming

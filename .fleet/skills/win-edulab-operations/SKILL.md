@@ -31,7 +31,7 @@ what it does. Creating or changing templates: [templates.md](templates.md).
 | `maint_wim_scan.yaml` | DISM /ScanHealth; a *Repairable* PC is reported, not failed | `wim_scan_report_only` (true after updates) |
 | `maint_wim_repair.yaml` | DISM /RestoreHealth, up to an hour a PC | source: skill win-edulab-wim-repair |
 | `maint_sfc.yaml` | sfc /scannow; restarts when needed | `win_workman_restart` (true) |
-| `maint_optimize.yaml` | retrim on SSDs, analysis *and* defrag on HDDs (long) | `win_workman_optimize_defrag` (false; true defrags SSDs too) |
+| `maint_optimize.yaml` | retrim on SSDs, analysis *and* defrag on HDDs (long); a volume Windows is already optimizing (automatic maintenance, 20+ min) is skipped, not failed (`win_workman_optimize_when_busy`: skip, wait, fail) | `win_workman_optimize_defrag` (false; true defrags SSDs too) |
 | `uup_wim_build.yaml` | a repair image from UUP dump, on a PC set apart; not a workflow step | skill win-edulab-wim-repair |
 | `win_iso_build.yaml` | an unattended installation ISO; it holds the account's password in clear: staff only | [templates.md](templates.md) |
 | **Windows Update** | | |

@@ -5,7 +5,11 @@
 #            inventory or in the template's variables, not in a survey
 # Survey: win_workman_optimize_defrag (bool, false): defragment SSDs too (not
 #         recommended); false does not spare HDDs, which Windows defragments
-# Passes on: wf_hosts, wf_unreachable, wf_failed (see tasks/wf_step.yaml)
+# A volume Windows is already optimizing (its automatic maintenance) is skipped, not
+# failed: win_workman_optimize_when_busy (skip, wait, fail) in the inventory or the
+# template's variables changes it.
+# Passes on: wf_hosts, wf_unreachable, wf_failed (see tasks/wf_step.yaml), wf_optimize
+#            (the volumes of each host, wf_report lists the skipped ones)
 - name: Disk optimisation
   hosts: "{{ wf_hosts | default(target_hosts | default('win_managed' if 'win_managed' in groups else 'lab_win')) }}"
   gather_facts: false
@@ -16,3 +20,5 @@
         wf_step: optimize
         wf_step_tasks:
           - optimize
+        wf_step_publish:
+          wf_optimize: win_workman_optimize_report

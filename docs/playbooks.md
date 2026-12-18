@@ -71,6 +71,7 @@ Names start with `wf_`, so a passed-on value wins over the next step's survey.
 | `wf_wu_report` | `wu_run`, `wu_optional`: `{host: {build_before, build_after, installed, failed, reboot_required, …}}` |
 | `wf_sysinfo` | `sysinfo`: the sections in `sysinfo_publish` |
 | `wf_w32time` | `time_check`, `time_sync`: `{host: {mode, source, offset, last_sync, verdict, dc, dns, offset_warning}}` (+ `offset_before` from `time_sync`) |
+| `wf_optimize` | `maint_optimize`: `{host: [{drive, action, busy, reasons, since, error}]}`; `wf_report` lists the volumes skipped |
 
 ## Catalogue
 
@@ -90,7 +91,7 @@ Defaults in parentheses; `_x` repeats the previous variable's prefix; `var:`/`va
 | `maint_wim_scan.yaml` | `wim-scan`; fails a host past the timeout, saying what servicing did | `win_workman_wim_scan_fail_on_repairable` (false: a Repairable store is reported, the host goes on), `win_workman_wim_timeout` (2700), `wim_scan_report_only` (false: true after updates, a failed scan only reported) |
 | `maint_wim_repair.yaml` | `wim-repair` (+ `file_copy-push` with an image, its folder removed afterwards, also on failure); waits for Windows servicing, restarts first if a reboot is pending | `win_workman_wim_repair_source` (empty = WU), `_limit_access` (true), `_edition`, `_servicing_wait` (1800), `_timeout` (5400), `win_workman_restart` (true), `wim_repair_image` |
 | `maint_sfc.yaml` | `sfc`, restarting before/after when needed; fails a host past the timeout | `win_workman_restart` (true), `win_workman_sfc_timeout` (3600) |
-| `maint_optimize.yaml` | `optimize` | `win_workman_optimize_defrag` (false); var: `win_workman_optimize_volumes` |
+| `maint_optimize.yaml` | `optimize` (a volume Windows is already optimizing is skipped) | `win_workman_optimize_defrag` (false); vars: `win_workman_optimize_volumes`, `win_workman_optimize_when_busy` (skip, wait, fail) |
 | `maintenance.yaml` | not a step: `wol`, then `restart-settle`, `lock`, `chkdsk`, `wim-scan`, `sfc`, `optimize` in a block (a Repairable store does not fail `wim-scan`), `lock-off`, `restart` in its `always`; no Windows Update, no `wim-repair` | a host lost half-way stays locked: `maint_unlock.yaml` |
 | **Windows Update** | | |
 | `wu_scan.yaml` | `wu-scan` (read only) | |

@@ -19,7 +19,7 @@
 #         answered; by default a PC switched off is reported, not a failure
 # Reads: wf_hosts, wf_unreachable, wf_failed, wf_locked, wf_wu_resumed, and the
 #        reports steps pass on (wf_wu_scan, wf_wu_report, wf_wu_pause_end and
-#        wf_wu_pause_days, wf_sysinfo, wf_w32time)
+#        wf_wu_pause_days, wf_sysinfo, wf_w32time, wf_optimize)
 - name: Workflow report
   hosts: localhost
   gather_facts: false
@@ -107,6 +107,19 @@
           {%- endfor -%}
           {{ ns.lines }}
       when: wf_w32time | default({}) | length > 0
+
+    - name: Report the volumes optimize skipped
+      ansible.builtin.debug:
+        msg: >-
+          {%- set ns = namespace(lines=[]) -%}
+          {%- for h, vols in wf_optimize.items() -%}
+            {%- for v in vols | selectattr('action', 'eq', 'skipped') -%}
+              {%- set ns.lines = ns.lines + [h ~ ': ' ~ v.drive ~ ' skipped, another optimization was running ('
+                  ~ v.reasons | join(', ') ~ ')'] -%}
+            {%- endfor -%}
+          {%- endfor -%}
+          {{ ns.lines }}
+      when: wf_optimize | default({}) | dict2items | map(attribute='value') | flatten | selectattr('action', 'eq', 'skipped') | list | length > 0
 
     - name: Fail if hosts failed or were left locked or resumed
       ansible.builtin.fail:
