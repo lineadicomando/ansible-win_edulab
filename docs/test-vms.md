@@ -1,10 +1,8 @@
 # Test VMs (QEMU/KVM)
 
 The playbooks in [`tests/`](../tests/README.md) run against local libvirt VMs: they
-revert a VM to its `baseline` snapshot, wake it, then apply the role under test. This
-page covers the host setup, the builds, the snapshot, known behaviour and licensing.
-Agent procedures: skills `win-edulab-test-vms` (lifecycle) and `win-edulab-vm-gui`
-(console).
+revert a VM to its `baseline` snapshot, wake it, then apply the role under test. Agent
+procedures: skills `win-edulab-test-vms` (lifecycle) and `win-edulab-vm-gui` (console).
 
 ---
 
@@ -98,16 +96,14 @@ unless the VM is started by hand (`tests/virsh.yaml -e cmd=start`).
 
 ### Two channels: SSH and the console
 
-Both are ordinary ways to test and develop on a running VM:
+Both are ordinary ways to test and develop on a running VM; a test is complete when its
+effect is verified where it shows (skill `win-edulab-vm-gui`):
 
 - **SSH**: `run_tasks`, `run_powershell`, test playbooks; automation and assertions as
   the inventory account, no desktop.
 - **Console**: `tools/vm/vmgui.py <host>` (screenshots, keys, mouse via `virsh
   screenshot`, `virsh send-key`, QMP), nothing installed in the guest; graphical logon,
   a user's session, any VM state, SSH down included.
-
-A test is complete when its effect is verified where it shows. How: skill
-`win-edulab-vm-gui`.
 
 ---
 
@@ -152,9 +148,10 @@ test_vm_debian_iso: /path/to/debian-13-amd64-netinst.iso
 ```
 
 Both playbooks stop if the domain exists; `-e rebuild=true` destroys it first with its
-disks, NVRAM, TPM and snapshot metadata (`virsh undefine --storage <its disks>`, so an
-ISO in a pool survives). Both check `MemAvailable` against the memory of the VMs to build
-(Windows: the sum over the play). Run them in the background with output in `logs/`.
+disks, NVRAM, TPM (Windows) and snapshot metadata (`virsh undefine --storage <its disks>`:
+`--remove-all-storage` would also delete an ISO attached from a pool). Both check
+`MemAvailable` against the memory of the VMs to build (Windows: the sum over the play).
+Run them in the background with output in `logs/`.
 
 ### Windows: `tests/vm_build_windows.yaml` (20-40 min)
 
@@ -203,8 +200,7 @@ prepares what `samba_dc_build` expects:
 
 It reboots once to check the address, shuts down, ejects the media, takes `baseline`.
 The domain is provisioned later by `tests/samba_dc_build.yaml` / `tests/samba_dc.yaml`,
-which need `lineadicomando.samba_dc`: `ansible-galaxy collection install -r
-tests/requirements.yaml -p .` ([`tests/README.md`](../tests/README.md#the-test-domain-controller)).
+which need `lineadicomando.samba_dc` ([`tests/README.md`](../tests/README.md#the-test-domain-controller)).
 
 ### From another project
 
@@ -232,9 +228,9 @@ Taken by the build playbooks with the VM **shut off**: clean OS, the inventory a
 SSH, nothing else. A revert therefore leaves the VM off, and the tests wake it with
 `wol` through `virsh_wakeonlan`, the same sequence as on real PCs. Without the listener:
 `virsh snapshot-revert <domain> baseline --running`, or `tests/virsh.yaml -e cmd=start`.
-Tests that do not revert: `tests/README.md`, **How tests work**. Rebuild rather than
-patch when the baseline itself must change (new Windows build, another account) and at
-evaluation expiry.
+Tests that do not revert: [`tests/README.md`](../tests/README.md#tests-1).
+Rebuild rather than patch when the baseline itself must change (new Windows build,
+another account) and at evaluation expiry.
 
 ### Known behaviour
 
@@ -263,9 +259,8 @@ evaluation expiry.
   `journalctl -u virsh_wakeonlan.service`. `tcpdump` on virbr0 does not show the packet
   even when it arrives. `tests/virsh.yaml` starts an inactive libvirt network itself.
 - **Snapshots**: on a shut-off qcow2 domain `virsh snapshot-create-as` makes internal
-  snapshots; external ones are removed with `snapshot-delete --metadata`. `virsh
-  undefine --remove-all-storage` also deletes an ISO attached from a pool: use
-  `--storage <disk target>`.
+  snapshots; external ones are removed with `snapshot-delete --metadata`. Undefine with
+  `--storage <disk target>`, not `--remove-all-storage` (see [Building](#building-the-vms)).
 - **Reading a baseline without reverting**: `sudo qemu-nbd --read-only
   --connect=/dev/nbd0 <disk>.qcow2`, mount read-only, read, disconnect.
 

@@ -22,8 +22,8 @@ mcp/server.py          tools of win-edulab
 
 ## Installation
 
-Dependencies `mcp`, `pyyaml`, `jsonschema` (`mcp/pyproject.toml`, `mcp/requirements.txt`),
-in the interpreter `.mcp.json` names:
+Dependencies `mcp`, `pyyaml`, `jsonschema` (`mcp/pyproject.toml`, `mcp/requirements.txt`;
+Python >= 3.11), in the interpreter `.mcp.json` names:
 
 ```bash
 python3 -m venv mcp/.venv && mcp/.venv/bin/pip install -e mcp/   # or: pip install --user mcp pyyaml jsonschema
@@ -60,13 +60,13 @@ Runs `ansible-playbook lineadicomando.win_workman.win_workman -i … [-l l] -e '
 | `t` | required | task strings `<role>[-<action>]`, run in sequence |
 | `l` | `win_managed` | `lab_win` if the inventory has only that; `all` also reaches the DC |
 | `inventory`, `forks` | | only the inventory name is checked, no vault/SSH preflight |
-| `extra_vars` | | role variables; `t`, `todo`, task list variables, `ansible_*` refused |
-| `sensitive_vars` | | secrets, see [Secrets](#secrets) |
-| `preview` | `false` | return the command, run nothing |
+| `extra_vars` | | role variables; `t`, `todo`, `todo_list`, `win_workman_tasks`, `_*` and `ansible_*` refused |
+| `sensitive_vars` | | secrets, same rules as `extra_vars`: see [Secrets](#secrets) |
+| `preview` | `false` | return the command (secrets masked), run nothing |
 | `background` | `false` | return a run id |
 
-Roles are read from the installed collection at server start; actions: `get_role_info`,
-or the collection's `docs/architecture.md`.
+Roles and actions (`get_role_info`, or the collection's `docs/architecture.md`) are read
+from the checkout `.mcp.json` names; runs use `./ansible_collections/`: keep them the same.
 
 ### `get_role_info` (win-workman)
 
@@ -79,7 +79,7 @@ notes, from the role's `meta/mcp.yaml`.
 | Parameter | Default | Notes |
 |---|---|---|
 | `playbook` | required | file name in `playbooks/` without `.yaml`; a path or unknown name is refused with the list |
-| `l` | `all` | `all` adds no `-l`: the playbook's `hosts` (`target_hosts`, default `win_managed`) decides |
+| `l` | `all` | `all` adds no `-l`: the playbook's `hosts` decides (`target_hosts`, default `win_managed`, or the lab or role group of `lab_cad`, `lab_coding`, `seb_classroom`) |
 | `e` | `{}` | extra vars, e.g. `{"target_hosts": "students"}` |
 | `sensitive_vars`, `inventory`, `forks`, `background` | | as above; preflight runs |
 
@@ -88,21 +88,21 @@ Catalogue: [playbooks.md](playbooks.md). `local/` playbooks: `ansible-playbook l
 ### `run_powershell` (win-edulab)
 
 `ansible <l> -m ansible.windows.win_powershell` with the inventory's addresses, vault
-credentials and SSH arguments; label `ps-<l>`.
+credentials and SSH arguments.
 
 | Parameter | Default | Notes |
 |---|---|---|
 | `script` | required | logged verbatim |
 | `l` | required | host, group or comma-separated pattern; matching no host is refused |
 | `parameters` | `{}` | typed values for the script's `param()` block |
-| `sensitive_parameters` | `[]` | `{name, value}` → SecureString, `{name, username, password}` → PSCredential; masked in the log, but on `ansible`'s command line |
+| `sensitive_parameters` | `[]` | `{name, value}` → SecureString, `{name, username, password}` → PSCredential |
 | `read_only` | `true` | appends `$Ansible.Changed = $false`; `false` for a script that changes the host |
 | `depth` | `3` | serialisation depth |
 | `error_action` | `stop` | `stop`, `continue`, `silently_continue` |
 | `chdir` | | location set first |
 | `confirm` | `false` | required above 3 hosts (count ignores `!`/`&` exclusions, so errs high) |
 | `inventory`, `forks` | | preflight runs |
-| `timeout` | `300` | seconds; **ignored with `background=true`** (collection `docs/todo/mcp-server.md`) |
+| `timeout` | `300` | seconds, then killed; **ignored with `background=true`** (collection `docs/todo/mcp-server.md`) |
 | `background` | `false` | raw output instead of the folded summary |
 
 Windows PowerShell 5.1 (no ternary, `ConvertFrom-Json -AsHashtable`, `Get-Error`).
@@ -140,7 +140,7 @@ Every run (foreground or background, any server) streams to `logs/` (gitignored,
 | File | Content |
 |---|---|
 | `<YYYYmmdd-HHMMSS>-<label>.log` | line 1 the command (secrets masked), last `--- exit code N [note] ---`; a second run in the same second gets `.2.log` |
-| `<log>.pid` | pid and start time of the supervisor while the run goes |
+| `<log>.pid` | pid and start time of the runner while the run goes (a background run's supervisor, else the server) |
 | `<log>.done` | `<exit code> [note]` (e.g. `-1 (timed out after 300s)`), written after the log is flushed |
 | `latest.log` | symlink to the newest run, repointed at start |
 
@@ -148,23 +148,27 @@ Labels: `<playbook>-<l>`, `win_wm-<tasks joined by _>-<l>`, `ps-<l>` (non `[A-Za
 → `_`, max 60 chars). Only the newest 50 logs are kept. Tool results end with `[log] <path>`;
 background starts also give `[done] <path>`.
 
-- A run is detached (own session, supervisor process): it survives a server restart or
-  the end of the session. A log with no end marker whose runner is gone reads as ended,
-  exit `-1`, `runner gone`.
-- Only `run_powershell` has a timeout; `run_playbook`/`run_tasks` have none.
+- A background run is detached (`runlog.py --supervise` in its own session): it survives
+  a server restart or the end of the session. A log with no end marker whose runner is
+  gone reads as ended, exit `-1`, `runner gone`.
+- Only `run_powershell` has a timeout, and only in the foreground.
 - Follow by hand: `tail -F logs/latest.log` (`-F` follows the repointed symlink), or
   `bin/wmlog [<run>|-l]`, which exits at the sentinel (reads `WMLOG_DIR`, not
-  `ANSIBLE_MCP_LOG_DIR`).
-- Wait from a shell: `until [ -f logs/<run>.log.done ]; do sleep 10; done` (never `pgrep -f`).
+  `ANSIBLE_MCP_LOG_DIR`). Wait from a shell: `CLAUDE.md` §3.
+
+**Known issue: stopping a background run.** Killing the supervisor pid (`<log>.pid`)
+leaves `ansible-playbook`/`ansible` running, writes no `.done`, and the run reads as
+`runner gone` while it goes on. Kill the playbook process too (a child of the
+supervisor: `pgrep -P <pid>`), then `touch logs/<run>.log.done`. A backgrounded
+`run_powershell` also keeps its `powershell.exe` running on the host.
 
 ### Secrets
 
-| Tool | Secret goes in |
-|---|---|
-| `run_tasks`, `run_playbook` | `sensitive_vars` (never `extra_vars`/`e`): extra vars passed via an owner-only temp file, removed at the end; value shown as `********` in log, output and `preview` |
-| `run_powershell` | `sensitive_parameters`: masked in the log, still on `ansible`'s command line |
-
-All string extra vars are passed `!unsafe`: data, never templated.
+`run_tasks`, `run_playbook`: `sensitive_vars`, never `extra_vars`/`e`. The extra vars then
+go through an owner-only temp file, removed at the end, and the values show as `********`
+in log, output and `preview`. `run_powershell`: `sensitive_parameters`, masked in the log
+but on `ansible`'s command line (visible in the process list). All string extra vars are
+passed `!unsafe`: data, never templated.
 
 ## Troubleshooting
 

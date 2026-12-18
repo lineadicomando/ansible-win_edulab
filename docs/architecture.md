@@ -17,10 +17,13 @@ Settled on evidence; reopen them only with new evidence.
 
 - **SSH only.** win_workman refuses `ansible_connection` other than `ssh` (v0.25.0):
   WinRM and PSRP were never tested, and the readiness checks wait for `sshd`.
-- **DISM and sfc diagnose, they do not gate.** `wim-scan`, `wim-check` and `sfc` run
-  with a reboot pending, and an Ansible async timeout does not kill them. Only
-  `wim-repair` waits for idle servicing and is time-bounded; `restart` waits for
-  automatic repair, DISM and sfc.
+- **DISM and sfc diagnose, they do not gate.** `wim-scan`, `wim-check` and `sfc` do not
+  wait for idle servicing and run with a reboot pending (`sfc` restarts first unless
+  `win_workman_restart: false`); past their timeout (`win_workman_wim_timeout`,
+  `win_workman_sfc_timeout`) the host fails, saying what servicing was doing, and the
+  process is not killed. Only `wim-repair` waits for idle servicing
+  (`win_workman_wim_repair_servicing_wait`); `restart` waits for automatic repair, DISM
+  and sfc.
 - **No pause option in `wu-run`.** `win_workman_wu_unpause` lifts a pause; pausing
   again is a separate workflow step (`wu_pause.yaml`), which reaches the hosts that
   failed in between through `wf_wu_resumed`, as `maint_unlock` through `wf_locked`.

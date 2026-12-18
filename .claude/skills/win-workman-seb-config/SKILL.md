@@ -1,38 +1,32 @@
 ---
 name: win-workman-seb-config
-description: "Use when writing or auditing win_workman_seb_client_settings for Safe Exam Browser on Windows — seb role actions, baseline exam lockdown, the keys effective on Windows SEB 3.x with defaults, and the ones that silently do nothing. Trigger: seb, SebClientSettings, clipboardPolicy, URLFilterRules"
+description: Safe Exam Browser settings for win_workman (win_workman_seb_client_settings) — seb role actions, exam lockdown baseline, keys effective on Windows SEB 3.x with defaults, Mac/iOS-only keys that do nothing
 ---
 
 # Safe Exam Browser configuration — win_workman
 
-Windows SEB 3.x (Chromium-based) only. The Mac and iOS keys in the upstream
-specification are accepted by the config writer and then ignored by the client, so a
-setting that "does nothing" is usually a platform mismatch rather than a syntax error.
-
-Installed version: see `roles/seb/vars/main.yaml` in the collection.
-
----
+Windows SEB 3.x (Chromium-based) only. Mac and iOS keys of the upstream specification
+are written and then ignored by the client: a setting that "does nothing" is usually a
+platform mismatch. Installed version: `roles/seb/vars/main.yaml` in the collection.
 
 ## The role
 
 | Task | Effect |
 |------|--------|
-| `seb` | Install SEB (pulls in `vcredist14` as a dependency; `seb-on-nodep` skips it) |
-| `seb-off` | Uninstall |
-| `seb-deploy` | Render `win_workman_seb_client_settings` and write it to the target |
-| `seb-undeploy` | Remove the deployed `.seb` file |
-| `seb-config_key` | SEB Config Key of the settings (`run_once`), as SEB and Moodle derive it (from v0.29.0; before, a hash of the file that did not match) |
+| `seb` | install (with `vcredist14`; `seb-on-nodep` skips it); `32bit` argument accepted |
+| `seb-off` | uninstall |
+| `seb-deploy` | render `win_workman_seb_client_settings` into `win_workman_seb_client_settings_dest` (`C:\ProgramData\SafeExamBrowser\SebClientSettings.seb`) |
+| `seb-undeploy` | remove the deployed `.seb` |
+| `seb-config_key` | SEB Config Key of the settings as SEB and Moodle derive it (`run_once`) |
 
-| Variable | Default |
-|----------|---------|
-| `win_workman_seb_client_settings` | baseline dict in `roles/seb/defaults/main.yaml` |
-| `win_workman_seb_client_settings_dest` | `C:\ProgramData\SafeExamBrowser\SebClientSettings.seb` |
-| `win_workman_seb_shortcuts` | `false` |
+`win_workman_seb_shortcuts` (`false`): desktop shortcut. `on`/`off` force-close a running
+SEB (an exam in progress ends).
 
-An override replaces the whole baseline dict; it is not merged.
-
-The settings dict is passed through the dispatcher, so it belongs in the play `vars:` of
-the role (as `playbooks/seb_classroom.yaml` does) or in `group_vars`, not in a task string.
+The settings dict **replaces** the role's baseline (`roles/seb/defaults/main.yaml`), it
+is not merged. That baseline keeps `allowVirtualMachine: true` (test VMs),
+`enableAltCtrl` and `insideSebEnableShutDown` true (technicians): decide per lab. Set it
+in the play `vars:` of the dispatcher (as `playbooks/seb_classroom.yaml` does) or in
+`group_vars`, not in a task string:
 
 ```yaml
 roles:
@@ -43,8 +37,6 @@ roles:
         startURL: "https://classroom.google.com"
         ...
 ```
-
----
 
 ## Baseline exam lockdown
 
@@ -70,9 +62,8 @@ win_workman_seb_client_settings:
   clipboardPolicy: 1               # Win 3.7+: block clipboard and Ctrl+C/X/V
 ```
 
-The three defaults that catch people out: `enableAltTab`, `enableAltCtrl` and `enableF5`
-all default to **true**. Ctrl+Alt+Del itself cannot be blocked — it is a Windows hardware
-interrupt — which is why the `insideSeb*` keys exist.
+`enableAltTab`, `enableAltCtrl` and `enableF5` default to **true**. Ctrl+Alt+Del itself
+cannot be blocked (Windows secure attention sequence): hence the `insideSeb*` keys.
 
 ### Per scenario
 
@@ -96,19 +87,12 @@ filtering, `action: 0` (block) wins over `action: 1` (allow) when both match:
     - { action: 0, active: true, regex: true, expression: "^https://notebooklm[.]google" }
   newBrowserWindowByLinkPolicy: 1  # open the form in the main window, see below
 ```
-Classroom opens a Google Form in a new browser window. SEB 3.10.3 gives that window the
-keyboard without making it active: the form's text fields take typing but show no caret
-and no focus underline. With `newBrowserWindowByLinkPolicy: 1` the form replaces Classroom
-in the main window and the caret is back (reproduced and fixed on a test VM, 2026-11-21).
-With `allowBrowsingBackForward` false, the student cannot return to Classroom afterwards.
-`playbooks/seb_classroom.yaml` is the maintained version of this — read it before writing
-a new one.
-
-Media capture: `allowVideoCapture`, `allowAudioCapture` (Win 2.1.6+, HTML5).
-Audio control: `audioControlEnabled`, `audioMute`, `audioSetVolumeLevel`,
-`audioVolumeLevel` (percent, Win 2.2+).
-
----
+Classroom opens a Google Form in a new window, which SEB 3.10.3 gives the keyboard
+without activating it: fields take typing but show no caret. With
+`newBrowserWindowByLinkPolicy: 1` the form replaces Classroom in the main window and the
+caret is back (verified on a test VM); with `allowBrowsingBackForward` false the student
+cannot return to Classroom. `playbooks/seb_classroom.yaml` is the maintained version:
+read it before writing a new one.
 
 ## Keys effective on Windows
 
@@ -191,8 +175,6 @@ honoured on Windows), `hashedAdminPassword` / `hashedQuitPassword` (SHA-256 hex)
 **Processes** — `permittedProcesses`, `prohibitedProcesses`, `monitorProcesses` (false),
 `additionalResources`.
 
----
-
 ## Keys with no effect on Windows — never include
 
 | Key | Reason |
@@ -214,13 +196,9 @@ honoured on Windows), `hashedAdminPassword` / `hashedQuitPassword` (SHA-256 hex)
 | `allowUserSwitching` | Present in the spec, not implemented |
 | `blacklistURLFilter`, `whitelistURLFilter`, `urlFilterRegex`, `urlFilterTrustedContent` | Windows, but deprecated XULRunner leftovers |
 
----
-
 ## Auditing an existing settings block
 
-Sort each key into three buckets: effective on Windows (with its current value),
-ineffective (with the reason from the table above), and worth adding for a managed school
-lab. The most common real findings are a `clipboardPolicy` left at its default 2, a
-missing `enableAltCtrl: false` (the role baseline keeps it `true` on purpose, for
-technicians: decide per lab), and an `enablePrivateClipboard` carried over from a
-Windows 2.x config.
+Sort each key: effective on Windows (with its value), ineffective (reason from the
+table above), worth adding for a school lab. Common findings: `clipboardPolicy` left at
+its default 2, `enableAltCtrl` not set to false, an `enablePrivateClipboard` carried over
+from a Windows 2.x config.

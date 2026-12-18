@@ -1,11 +1,9 @@
 ---
 name: ansible-jinja2
-description: "Use when writing or debugging Jinja2 in Ansible (filters, tests, ternary, loops), fixing ansible-core 2.20 type-safety errors (explicit int/bool/list, None to empty string) or converting Python patterns (comprehensions to map/select, dict2items). Trigger: filter-chain, list-comprehension, ternary, dict2items, type-safety"
+description: Jinja2 in Ansible and ansible-core 2.20 traps — native types and casts, default(x, true), boolean conditionals, None, no comprehensions (map/select/dict2items), backslashes, task-name templating, precedence
 ---
 
 # Jinja2 in Ansible: what goes wrong with ansible-core 2.20
-
-Standard Jinja and Ansible filters are assumed known; this is what costs time here.
 
 - **Templates are always native**: a list or an int stays one, nothing turns into a
   string by itself. Cast on purpose (`| int`, `| bool`, `| string`): values from `-e
@@ -32,8 +30,8 @@ Standard Jinja and Ansible filters are assumed known; this is what costs time he
   backslash.
 - **Task names are templated once**, with the variables of the first host and even when
   the task is skipped: an undefined variable is a warning and a garbled name, in the name
-  of a block or play an error. Names of blocks and plays stay plain; those of tasks use
-  only what `tools/task_names_allowed.txt` lists (`tools/check_task_names.py`, in CI).
+  of a block or play an error. Blocks and plays stay plain; tasks use only what
+  `tools/task_names_allowed.txt` lists (`tools/check_task_names.py`, in CI).
 - **`--user` defines `ansible_user` late**: in task arguments, `when` and include `vars`,
   not in names nor in `loop` (copy it with `set_fact` first).
 - **`match` anchors at the start only**, `search` anywhere; `is true` matches only the

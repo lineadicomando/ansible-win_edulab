@@ -12,9 +12,9 @@ A test asserts every step: a green run is a passing test.
 
 | File | What it does |
 |---|---|
-| `virsh.yaml` | `-e vm=<host|list> -e cmd=` `snapshot-revert` (with `snapshot=`), `start`, `shutdown`, `reboot`, `reset` |
+| `virsh.yaml` | `-e vm=<host, group, list or a,b> -e cmd=` `snapshot-revert` (with `snapshot=`), `start`, `shutdown`, `reboot`, `reset` |
 | `vm_build_windows.yaml` | Windows 11 test VM from scratch, unattended, to `baseline` (`-e vm=`, `rebuild=true`) |
-| `vm_build_dc.yaml` | Debian VM of the DC from scratch, preseeded, to `baseline` |
+| `vm_build_dc.yaml` | Debian VM of the DC from scratch, preseeded, to `baseline` (`-e vm=`, default `samba_dc`; `rebuild=true`) |
 | `vm_build/` | `autounattend.xml.j2`, `setup.ps1.j2` (first logon), `preseed.cfg.j2` |
 
 Building the VMs: [`docs/test-vms.md`](../docs/test-vms.md).
@@ -25,9 +25,9 @@ Building the VMs: [`docs/test-vms.md`](../docs/test-vms.md).
 |---|---|
 | `requirements.yaml` | `lineadicomando.samba_dc`, for the domain tests only |
 | `samba_dc.yaml` | Reverts DC and `domain_hosts` (default `win_managed`), builds the DC, users, domain join |
-| `samba_dc_build.yaml` | The DC alone, from its baseline |
-| `samba_dc_provision.yaml` | `samba_dc_build` role on the DC (imported by the two above) |
-| `samba_dc_users.yaml` | Test users (imported by `samba_dc.yaml`, `samba_share.yaml`; runs alone on a DC that is up) |
+| `samba_dc_build.yaml` | `dc01` alone, from its baseline |
+| `samba_dc_provision.yaml` | `samba_dc_build` role on `target_hosts` [samba_dc] (imported by the two above) |
+| `samba_dc_users.yaml` | Test users on `target_hosts` [samba_dc] (imported by `samba_dc.yaml`, `samba_share.yaml`; runs alone on a DC that is up) |
 
 ## Tests
 
@@ -68,26 +68,24 @@ ansible-playbook tests/virsh.yaml -e vm=teacher -e cmd=snapshot-revert -e snapsh
 ansible-playbook playbooks/wol.yaml -e target_hosts=teacher
 ```
 
-A Windows VM takes 4 GiB, the DC 2 GiB: check free memory first and name fewer hosts.
-Without VMs: `ansible-lint` (includes the syntax check) and
+A Windows VM takes 4 GiB, the DC 2 GiB: check free memory first and name fewer hosts.Without VMs: `ansible-lint` (includes the syntax check) and
 `tools/check_task_names.py playbooks tests`, both run in CI. `wf_step.yaml` needs
 `ansible.posix` (shipped with the `ansible` package).
 
 ## Test environment
 
-Hosts of `inventories/school`, each naming its libvirt domain in `libvirt_domain`:
-`teacher`, `student01` (Windows 11; `win_managed`, `lab_cad`, `lab_coding`), `dc01`
-(Debian, Samba DC). Linux control node only. Besides SSH, each VM is driven through its
-console with `tools/vm/vmgui.py` (screenshots, keys, mouse, graphical logon).
-Addresses, builds, `baseline`, licensing, the two channels: [`docs/test-vms.md`](../docs/test-vms.md).
+Hosts of `inventories/school`: `teacher`, `student01` (Windows 11; `win_managed`,
+`lab_cad`, `lab_coding`), `dc01` (Debian, Samba DC); Linux control node only. Addresses,
+builds, `baseline`, licensing, SSH and console (`tools/vm/vmgui.py`):
+[`docs/test-vms.md`](../docs/test-vms.md).
 
 ## The test domain controller
 
 win_edulab works with any AD domain and builds none. The test domain is a Samba AD DC
-built by `lineadicomando.samba_dc` (cockpit-samba-dc), not installed by the project's
+built by `lineadicomando.samba_dc` (cockpit-samba-dc), not in the project's
 `requirements.yaml`. The domain tests (`samba_dc*.yaml`, `samba_share.yaml`,
-`usr_zed.yaml`) need it, or stop with `the role 'lineadicomando.samba_dc.samba_dc_build'
-was not found`:
+`usr_zed.yaml`) stop without it (`the role 'lineadicomando.samba_dc.samba_dc_build'
+was not found`):
 
 ```bash
 ansible-galaxy collection install -r tests/requirements.yaml -p .

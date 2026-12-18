@@ -1,8 +1,8 @@
 # Templates and workflows of ansible-win_edulab in Fleet
 
 For an assistant allowed to create or change job templates and workflows
-(profile administrator). The full reference is `docs/playbooks.md` of the
-project; each playbook's header lists its survey with types and defaults.
+(profile administrator). Each playbook's header lists its survey with types
+and defaults.
 
 ## Job templates
 
@@ -48,7 +48,7 @@ project; each playbook's header lists its survey with types and defaults.
 carry, as extra variables:
 
 ```yaml
-win_workman_storage_path: "{{ fleet_store }}"
+win_workman_storage_path: "{{ fleet_store }}"               # or a folder of it
 win_workman_uup_wim_root: "{{ fleet_store }}/uup_wim"       # uup_wim_build, maint_wim_repair
 win_workman_win_iso_root: "{{ fleet_store }}/win_iso"       # win_iso_build, maint_wim_repair with an .iso
 ```
@@ -71,5 +71,16 @@ win_workman_win_iso_root: "{{ fleet_store }}/win_iso"       # win_iso_build, mai
 
   survey `win_workman_win_iso_source`, optionally `win_iso_host`,
   `win_workman_win_iso_ssh`, `win_workman_win_iso_fod_source` (with `dism`).
+  Upload the Microsoft ISO to `win_iso/`, run, download the result, remove it
+  from the store; the OpenSSH MSI is downloaded into the store when missing.
+  The result holds the account's password in clear: staff only.
+- **To a USB stick**: `tools/win_usb.sh` on the controller lists the ISOs of
+  the store's `win_iso/` (or takes `store:win_iso/<name>`) and copies one out
+  with `fleet store read` into a private folder of `WIN_USB_TMPDIR`
+  (`/var/tmp`). An administrator extracts the script from Fleet's copy of the
+  project with `fleet project extract <project> tools/win_usb.sh` (into
+  `~/fleet/<project>/`, or "Extract" in the project's files); `fleet project
+  extracted [--update]` tracks changes. Operators run it from a clone of the
+  repository.
 
 Images are large (a `.wim` 7 GB): remove them from the store once used.

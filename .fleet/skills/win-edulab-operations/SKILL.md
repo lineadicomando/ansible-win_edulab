@@ -9,11 +9,11 @@ description: Operating the Windows PCs of school labs with the playbooks of
 # Operating the labs
 
 Every playbook of `playbooks/` does one thing on the Windows PCs of an
-inventory (a lab): a job template of its own or a step of a workflow. A
-template's description names its playbook: match the work to the playbook
-below, then to the template for the inventory wanted. Each playbook's header
-lists its survey with types and defaults; below, only the answers that choose
-what it does. Creating or changing templates: [templates.md](templates.md).
+inventory (a lab), as a job template or a workflow step; a template's
+description names its playbook. Match the work to a playbook below, then to
+the template for the inventory. Each playbook's header lists its survey with
+types and defaults; below, only the key answers. Creating or changing
+templates: [templates.md](templates.md).
 
 ## The playbooks
 
@@ -28,8 +28,8 @@ what it does. Creating or changing templates: [templates.md](templates.md).
 | `maint_unlock.yaml` | gives back what `maint_lock` saved, on the hosts in `wf_locked` | `wf_connect_timeout`: raise it after restarts |
 | `maint_chkdsk.yaml` | online `chkdsk /scan`, no restart; a volume needing an offline repair fails the PC | volumes: a list in the inventory or template |
 | `maint_chkdsk_fix.yaml` | that offline repair at boot, then a new scan; cannot be skipped at the PC | `chkdsk_fix_restart` (true), `chkdsk_fix_force` (false: hours on healthy volumes) |
-| `maint_wim_scan.yaml` | DISM /ScanHealth; a *Repairable* PC is reported, not failed | `wim_scan_report_only` (true after updates) |
-| `maint_wim_repair.yaml` | DISM /RestoreHealth, up to an hour a PC | source: skill win-edulab-wim-repair |
+| `maint_wim_scan.yaml` | DISM /ScanHealth; a *Repairable* PC is reported, not failed; past `win_workman_wim_timeout` (45 min) the PC fails, with what Windows was servicing | `wim_scan_report_only` (true after updates) |
+| `maint_wim_repair.yaml` | DISM /RestoreHealth, up to an hour a PC; restarts first if a reboot is pending | source: skill win-edulab-wim-repair |
 | `maint_sfc.yaml` | sfc /scannow; restarts when needed | `win_workman_restart` (true) |
 | `maint_optimize.yaml` | retrim on SSDs, analysis *and* defrag on HDDs (long); a volume Windows is already optimizing (automatic maintenance, 20+ min) is skipped, not failed (`win_workman_optimize_when_busy`: skip, wait, fail) | `win_workman_optimize_defrag` (false; true defrags SSDs too) |
 | `uup_wim_build.yaml` | a repair image from UUP dump, on a PC set apart; not a workflow step | skill win-edulab-wim-repair |
@@ -81,10 +81,11 @@ alone (`shutdown-no_wait`) counts a PC already off as done.
   group (`students`, `teachers`) or some PCs, not a whole lab by default.
   `wf_report.yaml` runs on the controller: no limit, or one that keeps
   `localhost`.
-- **Users see it.** `maint_lock`, `maint_restart`, `maint_sfc`, `maint_chkdsk_fix`, `shutdown`,
-  `autologon`, `wu_run` and `wu_optional` log users off or restart PCs: not
-  during lessons unless the person says so. A lock is always paired with an
-  unlock, a resume with a pause.
+- **Users see it.** `maint_lock`, `maint_restart`, `maint_sfc`,
+  `maint_chkdsk_fix`, `maint_wim_repair`, `shutdown`, `autologon`,
+  `domain_join`, `gcpw`, `wu_run` and `wu_optional` log users off or restart
+  PCs: not during lessons unless the person says so. A lock is always paired
+  with an unlock, a resume with a pause.
 - **Wi-Fi.** `wu_run` on laptops on Wi-Fi: few at a time (forks 5-8), since
   each downloads the same cumulative; not while large images are copied on
   the same network.

@@ -1,17 +1,16 @@
 ---
 name: win-edulab-vm-gui
-description: Use when testing or developing on a test VM through its console, an ordinary channel beside SSH/MCP — screenshots, keys, mouse, graphical logon as maint or a test user, PowerShell in a desktop session, a VM SSH cannot reach — via tools/vm/vmgui.py
+description: A test VM through its console with tools/vm/vmgui.py — screenshots, keys, mouse, graphical logon as maint or a test user, PowerShell in a desktop session, a VM SSH cannot reach
 ---
 
 # Testing on a test VM through its console
 
 Two ordinary channels (`docs/test-vms.md`, **Two channels**): SSH for automation and
-assertions (no desktop), the console for what SSH cannot reach: desktop and logon
-screen, a user's interactive session (HKCU, per-user installs, logon scripts and
-policies), windows and dialogs, any VM state (firmware, Setup, reboot, SSH down).
-Combine them: apply with `run_tasks`, then log on and look. A test is complete when its
-effect is verified where it shows. Lifecycle and resources: skill `win-edulab-test-vms`.
-Which passwords may be typed: `CLAUDE.local.md`.
+assertions (no desktop); the console for desktop and logon screen, a user's interactive
+session (HKCU, per-user installs, logon scripts, policies), windows and dialogs, any VM
+state (firmware, Setup, reboot, SSH down). Apply with `run_tasks`, then log on and look.
+Lifecycle and resources: **win-edulab-test-vms**. Passwords that may be typed:
+`CLAUDE.local.md`.
 
 Uses: what users meet (wallpaper, lock screen, banner, display scale, shortcuts in
 desktop and Start, an app's language and first-run dialogs, Veyon, Galène, SEB, web
@@ -32,23 +31,18 @@ tools/vm/vmgui.py teacher vault ansible_vault_password --enter
 tools/vm/vmgui.py teacher secret /path/.env KEY --enter
 ```
 
-- `<vm>`: inventory host or libvirt domain. `--inventory NAME|PATH` (default `school`):
-  a name under `inventories/` or another project's inventory path.
+- `<vm>`: inventory host or libvirt domain. `--inventory NAME|PATH` (default `school`).
 - `vault VAR`: a top-level variable of `inventories/<NAME>/group_vars/all/vault.yaml`
-  (needs an inventory *name*). `secret FILE KEY`: a `KEY=VALUE` file. Both print only
+  (needs an inventory *name*); `secret FILE KEY`: a `KEY=VALUE` file. Both print only
   `<VAR> typed`; never print, log or echo the value another way.
-- `type` uses the guest layout, `--layout it` (default) or `us`; it refuses characters
-  missing from the layout. `--enter` (type, vault, secret) presses Enter after.
-- Keys are Linux input names: `KEY_ENTER`, `KEY_ESC`, `KEY_TAB`, `KEY_LEFTMETA` (Windows
-  key), `KEY_LEFTCTRL KEY_LEFTALT KEY_DELETE`, `KEY_F5`, all pressed as one chord.
-- Env: `LIBVIRT_DEFAULT_URI` (default `qemu:///system`), `VMGUI_DIR` (default
-  `/tmp/vmgui`).
+- `type` uses the guest layout, `--layout it` (default) or `us`, and refuses characters
+  missing from it. `--enter` (type, vault, secret) presses Enter after.
+- Keys are Linux input names, pressed as one chord: `KEY_ENTER`, `KEY_ESC`, `KEY_TAB`,
+  `KEY_LEFTMETA` (Windows key), `KEY_LEFTCTRL KEY_LEFTALT KEY_DELETE`, `KEY_F5`.
+- Env: `LIBVIRT_DEFAULT_URI` (default `qemu:///system`), `VMGUI_DIR` (`/tmp/vmgui`).
 
-## Working loop
-
-1. `shot`, read the PNG with the Read tool. Never click blind.
-2. One click or one key chord.
-3. Wait (1-3 s for UI, longer for an app start), `shot`, check before the next action.
+Loop: `shot` and read the PNG (never click blind) → one click or chord → wait (1-3 s for
+UI, longer for an app start) → `shot`.
 
 ## Logging on
 
@@ -74,14 +68,14 @@ tools/vm/vmgui.py student01 type "cls; Get-ItemProperty 'HKCU:\Control Panel\Des
 tools/vm/vmgui.py student01 shot step
 ```
 
-- One command line per `type`, then `shot`. Or on the Win+R line: `powershell -NoExit
+- One command line per `type`, then `shot`; or on the Win+R line `powershell -NoExit
   -Command "..."`.
-- Quoting: the host shell sees the text first; use double quotes around PowerShell that
-  needs single quotes, and avoid or escape `$`.
+- The host shell sees the text first: double quotes around PowerShell that needs single
+  quotes; avoid or escape `$`.
 - One screen of output: `cls` first, `ft -a`, `Select-Object -First N`,
   `.Substring(0, 90)`.
-- Win+R opens an unelevated window even for `maint`: for machine-wide changes use
-  `run_powershell`, or Win+X → Terminal (Admin) and click `Sì` on UAC (`shot` first).
+- Win+R opens an unelevated window even for `maint`: machine-wide changes via
+  `run_powershell`, or Win+X → Terminal (Admin) and `Sì` on UAC (`shot` first).
 - Settings pages: Win+R `ms-settings:display`, `ms-settings:windowsupdate`,
   `ms-settings:appsfeatures`.
 
@@ -90,9 +84,9 @@ tools/vm/vmgui.py student01 shot step
 - Address bar: `key KEY_LEFTCTRL KEY_L`, `type <url>`, `key KEY_DELETE` before
   `KEY_ENTER`, or Edge completes from history.
 - Maximise windows first (`KEY_LEFTMETA KEY_UP`) so coordinates stay put.
-- Black screenshot: usually the display is off; send `KEY_LEFTSHIFT` or `move`, check
-  `virsh domstate`. Still black and running after minutes of an ACPI shutdown: see
-  `docs/test-vms.md`, **Known behaviour**.
+- Black screenshot: usually the display is off; `KEY_LEFTSHIFT` or `move`, check `virsh
+  domstate`. Still black and running minutes after an ACPI shutdown: `docs/test-vms.md`,
+  **Known behaviour**.
 - A reboot through Ansible ends the session: log on again.
 
 ## When SSH does not answer

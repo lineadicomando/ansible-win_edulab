@@ -23,8 +23,8 @@ host_vars/<HOST>.yaml            what one PC does differently
 - **Role groups** say what a PC is: `teachers` and `students`. Each PC is
   declared once, in its role group, with its address and MAC address.
 - **`win_managed`** is every Windows PC Ansible manages, built from the role
-  groups (`children`), never by repeating hosts. The playbooks run on it by
-  default, and it carries the connection settings.
+  or lab groups (`children`), never by repeating hosts. The playbooks run on
+  it by default, and it carries the connection settings.
 - A set of classroom PCs has no teacher/student split: one flat group, and
   `win_managed` lists the PCs ready for Ansible.
 - Other groups may say something the playbooks read: a licence, a set of

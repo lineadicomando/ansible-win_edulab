@@ -1,24 +1,21 @@
 ---
 name: win-workman-pkg-utils
-description: Use when working with pkg_utils task includes — where its reference is, how to call it from custom role actions, traps of the uninstall path, and the file map of the per-user install (usr)
+description: pkg_utils of win_workman — tasks_from toolbox reference, calling it from a role, silent PowerShell traps, uninstall order, per-user (usr) file map
 ---
 
 # pkg_utils
 
-Shared role of the collection: package workflow and the `tasks_from` toolbox. Schema
-roles hold no install logic, and a new task file calls the toolbox before writing
-PowerShell. The reference is one page, `docs/roles/core/pkg_utils.md` in
-`ansible_collections/lineadicomando/win_workman/`; read the part you need:
+Shared role: package workflow and the `tasks_from` toolbox. Schema roles hold no install
+logic; a new task file calls the toolbox before writing PowerShell. Reference: one page,
+read only the part you need:
 
 ```bash
 P=ansible_collections/lineadicomando/win_workman/docs/roles/core/pkg_utils.md
 sed -n '/^## Toolbox/,/^## Variables/p' $P          # every tasks_from: inputs → outputs
-sed -n '/^## Package schema/,/^### Programs/p' $P   # schema fields
+sed -n '/^## Variables/,/^## Remote/p' $P           # global variables
 sed -n '/^## Per-user/,$p' $P                       # usr: design and variables
-grep -n '^##' $P                                    # the rest
+grep -n '^##' $P                                    # the rest (schema: skill win-workman-schema)
 ```
-
-## Calling it
 
 ```yaml
 - name: List the user sessions
@@ -27,24 +24,24 @@ grep -n '^##' $P                                    # the rest
     tasks_from: user_sessions          # inputs go in vars: of this include
 ```
 
-`vars:` of an `include_role` outlive it in the play: guard on `win_workman_task.act`,
-not on `win_workman_action`, after a dependency was included (**win-workman-new-role**).
+`vars:` of an `include_role` outlive it in the play: after a dependency was included,
+guard on `win_workman_task.act`, not `win_workman_action` (**win-workman-new-role**).
 
 ## PowerShell traps, all silent
 
-- `win_powershell` flattens nested results into type names at the default depth: `depth: 5`,
-  or a flat structure.
-- `ConvertFrom-Json` does not unroll arrays: right with one element, wrong with two.
-  Iterate with `foreach ($x in (ConvertFrom-Json -InputObject $Json))`.
-- `Start-Process -Wait` waits for every descendant and hangs on a stray helper: `-PassThru`
-  + `WaitForExit(ms)` waits for the process alone (`start_process` with
+- `win_powershell` flattens nested results into type names at the default depth:
+  `depth: 5`, or a flat structure.
+- `ConvertFrom-Json` does not unroll arrays (right with one element, wrong with two):
+  `foreach ($x in (ConvertFrom-Json -InputObject $Json))`.
+- `Start-Process -Wait` waits for every descendant and hangs on a stray helper:
+  `-PassThru` + `WaitForExit(ms)` waits for the process alone (`start_process` with
   `win_workman_exec_wait_tree: false`). NSIS uninstallers depend on the tree wait.
-- `win_regedit` with `data: []` does not empty a multistring: use `Set-ItemProperty`.
-- `& native.exe 2>&1` under `$ErrorActionPreference = 'Stop'`: one stderr line becomes a
+- `win_regedit` with `data: []` does not empty a multistring: `Set-ItemProperty`.
+- `& native.exe 2>&1` under `$ErrorActionPreference = 'Stop'`: one stderr line is a
   terminating error. Run it under `'Continue'` and judge `$LASTEXITCODE`.
 - `Start-Process -NoNewWindow -PassThru`: `ExitCode` is `$null` unless `$p.Handle` was
   read first.
-- An offline `NTUSER.DAT`: paste `files/hive.ps1` and use `Mount-`/`Dismount-WinWorkmanHive`
+- An offline `NTUSER.DAT`: paste `files/hive.ps1`, use `Mount-`/`Dismount-WinWorkmanHive`
   (a hive left loaded gives its user a temporary profile).
 - `Stop-Process` returns before the process is gone: the `kill` include waits for it.
 
@@ -53,14 +50,10 @@ not on `win_workman_action`, after a dependency was included (**win-workman-new-
 `pkg_act_off` detects, uninstalls (`win_package`, or the helper with
 `uninstall_via_helper`), detects again, then each step reads the detect before it:
 `cleanup_registry_key` → detect again if it removed something → `cleanup_paths` (only
-when no longer detected) → leftovers (`unins*` only). Keep the order.
+when no longer detected) → leftovers (`unins*` only). Keep the order. NSIS needs
+`uninstall_via_helper: true` (**win-workman-schema**, *Mistakes*).
 
-NSIS needs `uninstall_via_helper: true`: `Uninstall.exe` relaunches itself from `%TEMP%`
-and `win_package` returns while it is still running.
-
-## Per-user install (`usr`): file map
-
-In `roles/pkg_utils/`:
+## Per-user install (`usr`): file map (`roles/pkg_utils/`)
 
 | File | Does |
 |---|---|

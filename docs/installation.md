@@ -1,7 +1,5 @@
 # Installation and Initial Setup
 
-Requirements and steps to set up a control node and start managing a lab with Ansible.
-
 ## Requirements
 
 ### Control node
@@ -15,7 +13,7 @@ Requirements and steps to set up a control node and start managing a lab with An
 - An **SSH key** (`ansible_ssh_private_key_file` / `ansible_ssh_pub_key_path` in
   `inventories/school/group_vars/all/vars.yaml`, default `~/.ssh/id_ed25519`; create it
   with `ssh-keygen -t ed25519` if missing)
-- **QEMU/KVM with libvirt**: optional, required by the test playbooks in `tests/`
+- **QEMU/KVM with libvirt**: only for the test playbooks in `tests/`
 
 ### Managed hosts
 
@@ -122,9 +120,9 @@ exit   # ~/.local/bin enters PATH at the next login
 Open the shell again and check `ansible --version` (core 2.20 or newer). Clone the
 repository inside the Linux file system (`~/...`), not under `/mnt/c/`: much faster.
 
-If Ubuntu is missing from the Start menu (not needed: `wsl -d Ubuntu-24.04` opens the
-same shell), `wsl --version` saying "not installed" means step 1 did not complete, `wsl
---list --verbose` saying "no installed distributions" means rerun step 2.
+Ubuntu missing from the Start menu (not needed: `wsl -d Ubuntu-24.04` opens the same
+shell): `wsl --version` saying "not installed" means step 1 did not complete; `wsl
+--list --verbose` saying "no installed distributions", rerun step 2.
 
 ---
 

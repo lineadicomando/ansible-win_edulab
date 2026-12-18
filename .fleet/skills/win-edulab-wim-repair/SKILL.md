@@ -31,7 +31,7 @@ Update does not serve them.
    edition is the PC's own; `win_workman_wim_repair_edition` (index, name or edition
    ID) only to use another. The run says the build of the image beside the PC's.
 5. **UUP dump**, only when the ones above failed, and said so to the person: it is a
-   community site, not Microsoft's, and its converter runs as administrator.
+   community site, not Microsoft's, and its converter runs as SYSTEM.
 
 ## With UUP dump
 
