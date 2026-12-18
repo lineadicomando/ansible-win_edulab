@@ -39,7 +39,7 @@ Host variable: `vm_host` unless noted; default host in brackets.
 | `deploy.yaml` | `-e pb=` `veyon` (default), `seb_classroom`, `lab_coding`, `lab_cad` (long): what the playbook lists is installed | `test_hosts` [win_managed] |
 | `lock.yaml` | `lock` on/off, repeated calls, fallback users, `lock-reset`; about 40 min | [teacher] |
 | `web_lock.yaml` | `web_lock`: Internet cut by address and name, lab network and DNS kept, allowed address, refusals, firewall given back | [student01] |
-| `vlc_history.yaml` | `vlc-rm-history` (two profiles, idempotent), `vlc-history-off/on` (`vlcrc`, Default profile) | [student01] |
+| `vlc_history.yaml` | `vlc-history-rm` (two profiles, idempotent), `vlc-history-off/on` (`vlcrc`, Default profile) | [student01] |
 | `autoshutdown.yaml` | `autoshutdown`: validation, schedules, off; fires daily/weekly, not on other days (one scenario per host, three cover all) | `test_hosts` [teacher] |
 | `w32time.yaml` | `w32time` on a workgroup host; `-e w32time_test=domain` on a joined host: hierarchy, `ntp` override, policy, `dc_no_ntp`, `dc_not_found`, `secure_channel`. Includes `w32time_shift.yaml` | `test_host` [teacher]; DC for `domain` |
 | `shutdown_wait.yaml` | `shutdown` waits for offline, fails when cancelled, `no_wait`; every action skips a host already off | [teacher] |

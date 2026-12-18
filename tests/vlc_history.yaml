@@ -1,5 +1,5 @@
 ---
-# Test for vlc-rm-history and vlc-history-on/off: the recent media of every
+# Test for vlc-history-rm and vlc-history-on/off: the recent media of every
 # profile is removed, nothing else, and recording is turned off and on.
 #
 #   ansible-playbook tests/vlc_history.yaml
@@ -9,11 +9,11 @@
 # profiles (the Ansible account and a local test user, whose profile is made by
 # running a command as that user), each seeded with VLC history and with
 # records that must survive:
-#   1. rm-history removes from vlc-qt-interface.ini the recent list, the resume
+#   1. history-rm removes from vlc-qt-interface.ini the recent list, the resume
 #      positions, the last folder and the URL history, keeps the other keys;
 #      removes the Recent shortcuts to the listed files and folders and to the
 #      folders holding them, keeps the others; deletes VLC's jump list only
-#   2. rm-history again changes nothing, an empty list as VLC leaves it with
+#   2. history-rm again changes nothing, an empty list as VLC leaves it with
 #      history off included
 #   3. history-off writes qt-recentplay=0 in vlcrc: creates it where missing
 #      (Default profile included), replaces the commented default elsewhere and
@@ -133,9 +133,9 @@
       ansible.builtin.include_role:
         name: lineadicomando.win_workman.dispatcher
       vars:
-        win_workman_tasks: [vlc-rm-history]
+        win_workman_tasks: [vlc-history-rm]
 
-    - name: Check that rm-history changed both profiles
+    - name: Check that history-rm changed both profiles
       ansible.builtin.assert:
         that:
           - win_workman_vlc_rm_history_result is changed
@@ -200,9 +200,9 @@
       ansible.builtin.include_role:
         name: lineadicomando.win_workman.dispatcher
       vars:
-        win_workman_tasks: [vlc-rm-history]
+        win_workman_tasks: [vlc-history-rm]
 
-    - name: Check that the second rm-history changed nothing
+    - name: Check that the second history-rm changed nothing
       ansible.builtin.assert:
         that:
           - win_workman_vlc_rm_history_result is not changed

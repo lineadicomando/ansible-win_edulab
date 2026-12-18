@@ -28,7 +28,10 @@ Worth knowing without looking:
 - `lock-off` gives back only what `lock-on` saved; `lock-reset` is for a host whose saved
   state is lost.
 - `veyon-config` ignores its argument: master or client is `win_workman_veyon_master`.
-- Browsers: `privacy-on`, `privacy-off`, `rm-profile` (edge, chrome, firefox).
+- Browsers: `privacy-on`, `privacy-off`, `profile-rm` (edge, chrome, firefox).
+- Naming: an action on the package is a verb (`on`, `off`, `noupdate`); an action on
+  users' data is the object, then the verb as argument (`vlc-history-off`,
+  `vlc-history-rm`, `libreoffice-data-rm`, `chrome-profile-rm`). A new role follows it.
 
 ## Per-user: `<schema>-usr-<verb>[-<target>[+<target>…]]`
 
