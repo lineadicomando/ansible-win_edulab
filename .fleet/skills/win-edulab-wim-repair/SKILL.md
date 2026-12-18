@@ -51,7 +51,10 @@ Reading its pages to find a build is fine where the web is allowed.
    `install-<build>-<lang>-<edition>.wim`, limited to the PCs of **that** build found
    repairable: the image (7 GB) is copied to each. One PC first, then the others.
 4. `maint_wim_scan.yaml` again: *Healthy* is the only proof; after a 26100.1742
-   repair, once more after a reboot and the next automatic maintenance.
+   repair, once more after a reboot and the next automatic maintenance. To see what
+   Windows did meanwhile (deep cleanups with the packages they pruned, by build;
+   updates, reboots): `win_wm.yaml` with `todo` `wim-history` and
+   `win_workman_wim_history_since` (`yyyy-MM-dd`; empty: 7 days).
 5. Remove the image from the store, *clean* the host if a build failed, and write the
    report (skill win-edulab-reports).
 

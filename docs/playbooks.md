@@ -20,7 +20,8 @@ ansible-playbook playbooks/<name>.yaml [-i inventories/<lab>/hosts.yaml] [-l <ho
   1. gate: `wait_for_connection` for `wf_connect_timeout` s (30); a host that does not
      answer is set aside as unreachable;
   2. the win_workman tasks in a block; the rescue records a failing host, the others
-     carry on;
+     carry on; `wf_step_cleanup` (a tasks file) runs after them also on failure
+     (`maint_wim_repair` deletes its image);
   3. `set_stats` (`per_host: false`, `run_once`) passes on the outcome;
   4. without `wf_tolerant`, hosts that did not complete fail at the end (a run by hand
      fails as usual).
@@ -28,6 +29,9 @@ ansible-playbook playbooks/<name>.yaml [-i inventories/<lab>/hosts.yaml] [-l <ho
   workflow's own extra variables (cockpit-fleet after 0.4.0) or a variable set it takes, never on job templates
   (run alone they would pass with hosts failed), and end the workflow with
   `wf_report.yaml`.
+- **`wf_step_report_only`**: a host that fails the step is shown in the summary but
+  passed on, not recorded in `wf_failed`, not failed (`maint_wim_scan` with
+  `wim_scan_report_only` at the end of update workflows).
 - **`wf_off_is_done`**: a host that misses the gate has done the step: it stays in
   `wf_hosts`, not `wf_unreachable`, and the summary lists it as already off. Set by
   `shutdown.yaml`, and by `win_wm.yaml` when `todo` holds only `shutdown*` tasks
