@@ -36,7 +36,9 @@ because Claude Code starts it from the project root; with a venv put its
 `mcp/server.py` (a separate checkout or `ansible_collections/lineadicomando/win_workman/mcp/server.py`)
 and needs `env.ANSIBLE_PROJECT_ROOT` = this project, or it fails at the first run.
 `.claude/settings.json` (tracked) sets `"enableAllProjectMcpServers": true`. Restart the
-session after changing `.mcp.json` or the dependencies.
+session after changing `.mcp.json`, the dependencies or the servers' code: a running
+server keeps the code it started with (`/mcp reconnect` is not available in every
+session; until then, call the new code from a script, e.g. `local/probe/`).
 
 ## Tools
 
