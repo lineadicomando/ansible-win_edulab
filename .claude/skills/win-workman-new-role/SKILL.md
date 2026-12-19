@@ -124,7 +124,9 @@ notes: >
   Traps, argument tokens, when to prefer a playbook.
 ```
 
-Then `python3 tools/fleet_skills.py` in the collection (CI runs `--check`).
+Then `python3 tools/fleet_skills.py` in the collection (CI runs `--check`); a role of
+updates, servicing or repair goes into its `MAINTENANCE` set and the list in
+`.fleet/skills/win-workman/SKILL.md` (file `roles-maintenance.md`).
 
 ## Docs and checks
 

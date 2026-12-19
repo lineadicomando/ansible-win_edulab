@@ -102,7 +102,7 @@ credentials and SSH arguments.
 | `chdir` | | location set first |
 | `confirm` | `false` | required above 3 hosts (count ignores `!`/`&` exclusions, so errs high) |
 | `inventory`, `forks` | | preflight runs |
-| `timeout` | `300` | seconds, then killed; **ignored with `background=true`** (collection `docs/todo/mcp-server.md`) |
+| `timeout` | `300` | seconds, then killed; with `background=true` only when set (unbounded otherwise). Kills ansible on the controller, not what the script started on the host |
 | `background` | `false` | raw output instead of the folded summary |
 
 Windows PowerShell 5.1 (no ternary, `ConvertFrom-Json -AsHashtable`, `Get-Error`).
@@ -151,7 +151,10 @@ background starts also give `[done] <path>`.
 - A background run is detached (`runlog.py --supervise` in its own session): it survives
   a server restart or the end of the session. A log with no end marker whose runner is
   gone reads as ended, exit `-1`, `runner gone`.
-- Only `run_powershell` has a timeout, and only in the foreground.
+- Only `run_powershell` has a timeout; in the background only when the call sets it. The
+  log ends `exit code -9 (timed out after <n>s)`; the script's PowerShell and its children
+  go on running on the host until they end (seen with an external program, 2026-12-19):
+  stop them there if they must not finish.
 - Follow by hand: `tail -F logs/latest.log` (`-F` follows the repointed symlink), or
   `bin/wmlog [<run>|-l]`, which exits at the sentinel (reads `WMLOG_DIR`, not
   `ANSIBLE_MCP_LOG_DIR`). Wait from a shell: `CLAUDE.md` §3.

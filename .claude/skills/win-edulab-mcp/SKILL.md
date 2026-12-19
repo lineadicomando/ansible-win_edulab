@@ -28,7 +28,8 @@ Parameters: the tool schemas. Defaults, preflight, logs, troubleshooting: `docs/
 
 Pattern: `CLAUDE.md` §3. The sentinel `logs/<run>.log.done` holds the exit code; runs
 survive a server restart; a dead runner reads as exit -1 `runner gone`. The
-`run_powershell` `timeout` (300) does not apply with `background=true`.
+`run_powershell` `timeout` (300) applies with `background=true` only when set; a kill
+stops ansible, not the script's processes on the host.
 
 Durations on a Windows VM: restart 4-5 min (waits for idle servicing), `sfc` 2-4, a
 chain of `lock` actions 5-10, `tests/lock.yaml` ~40, `wu-run` from `baseline` 50-60 (two

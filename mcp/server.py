@@ -225,7 +225,12 @@ def _get_tools() -> list[Tool]:
                     },
                     "timeout": {
                         "type": "integer",
-                        "description": "Seconds before the run is killed.",
+                        "description": (
+                            "Seconds before the run is killed. Default 300; with "
+                            "background=true only when set, unbounded otherwise. Killing "
+                            "the run stops ansible on the controller: a process the script "
+                            "started on the host may go on."
+                        ),
                         "default": 300,
                     },
                     "background": {
@@ -413,10 +418,14 @@ async def _run_powershell(ctx: ServerRequestContext, arguments: dict) -> CallToo
     redact = secret_values(sensitive)
 
     if arguments.get("background", False):
-        path = start_run(cmd, label, env=ADHOC_ENV, redact=redact)
+        # A background run is long by design: the 300 s default would kill
+        # most of them, so only a timeout the caller set applies.
+        bound = int(arguments["timeout"]) if arguments.get("timeout") else None
+        path = start_run(cmd, label, env=ADHOC_ENV, redact=redact, timeout=bound)
         return _text(
             f"Started run {path.name} on {len(hosts)} "
-            f"host{'s' if len(hosts) != 1 else ''}\n"
+            f"host{'s' if len(hosts) != 1 else ''}"
+            f"{f', killed after {bound}s if still going' if bound else ''}\n"
             f"[log] {path}\n\n"
             f'Wait for it with wait_run(run="{path.name}"), which returns when it ends, '
             f'or read it as it goes with run_status(run="{path.name}", since_line=0).\n'

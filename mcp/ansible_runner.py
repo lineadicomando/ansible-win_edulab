@@ -139,9 +139,13 @@ def start_run(
     label: str = "run",
     env: dict[str, str] | None = None,
     redact: list[str] | None = None,
+    timeout: int | None = None,
 ) -> Path:
-    """Start an ansible command in the background; return its log path."""
-    return start_logged(cmd, PROJECT_ROOT, label, env=env, redact=redact)
+    """Start an ansible command in the background; return its log path.
+
+    timeout kills the command after that many seconds; None runs it unbounded.
+    """
+    return start_logged(cmd, PROJECT_ROOT, label, timeout, env=env, redact=redact)
 
 
 def run_status(run: str = "latest", since_line: int = 0, max_lines: int = 200) -> RunStatus:
