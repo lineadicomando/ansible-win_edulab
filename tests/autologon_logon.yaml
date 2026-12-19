@@ -1,0 +1,308 @@
+---
+# Test for autologon-logon: a graphical logon at the console without a restart.
+#
+#   ansible-playbook tests/autologon_logon.yaml
+#   ansible-playbook tests/autologon_logon.yaml -e vm_host=student01
+#
+# From the baseline snapshot, at the logon screen, with the account of Ansible
+# (an administrator: win_workman_autologon_allow_admin) and a local test user:
+#   1. logon of the Ansible account: its desktop, no autologon left behind
+#   2. logon again with its desktop at the console changes nothing
+#   3. logon of the test user is refused while another user is at the console
+#   4. with win_workman_autologon_replace_session: the test user's desktop, a
+#      first logon (profile created)
+#   5. a wrong password fails within the timeout, leaving the logon screen and
+#      no autologon
+#   6. after autologon-on for the test user, logon keeps that autologon
+#   7. logon of another account is refused while that autologon is enabled
+#   8. a legal notice holds the logon: failure, no autologon left behind
+# Every step asserts its outcome, so a green run is a passing test. The test
+# user and the notice are removed at the end.
+
+- name: Revert to baseline
+  ansible.builtin.import_playbook: virsh.yaml
+  vars:
+    vm: ["{{ vm_host | default('teacher') }}"]
+    cmd: snapshot-revert
+    snapshot: baseline
+
+- name: Wake target VM
+  ansible.builtin.import_playbook: ../playbooks/wol.yaml
+  vars:
+    target_hosts: "{{ vm_host | default('teacher') }}"
+
+- name: Autologon - logon without a restart
+  hosts: "{{ vm_host | default('teacher') }}"
+  gather_facts: false
+  vars:
+    logon_test_user: logon-test
+    logon_test_policies: HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System
+    logon_test_admin:
+      win_workman_autologon_user: "{{ ansible_user }}"
+      win_workman_autologon_password: "{{ ansible_password }}"
+      win_workman_autologon_allow_admin: true
+  tasks:
+    - name: Authorize SSH
+      ansible.builtin.include_role:
+        name: lineadicomando.win_workman.dispatcher
+      vars:
+        win_workman_tasks: [openssh-harden]
+
+    - name: Pick a password for the test user
+      ansible.builtin.set_fact:
+        logon_test_password: "Lt-{{ lookup('ansible.builtin.password', '/dev/null', length=16, chars=['ascii_letters', 'digits']) }}"
+      no_log: true
+
+    - name: Create the test user
+      ansible.windows.win_user:
+        name: "{{ logon_test_user }}"
+        password: "{{ logon_test_password }}"
+        password_never_expires: true
+        groups: [Users]
+      no_log: true
+
+    - name: Wait for the logon screen after the start
+      ansible.windows.win_powershell:
+        script: |
+          $Ansible.Changed = $false
+          $deadline = (Get-Date).AddSeconds(300)
+          while (-not (Get-Process LogonUI -ErrorAction SilentlyContinue)) {
+            if ((Get-Date) -gt $deadline) { throw 'No logon screen within 300 s' }
+            Start-Sleep -Seconds 5
+          }
+
+    # 1
+    - name: Log on the Ansible account
+      ansible.builtin.include_role:
+        name: lineadicomando.win_workman.dispatcher
+      vars:
+        win_workman_tasks: [autologon-logon]
+        win_workman_autologon_user: "{{ logon_test_admin.win_workman_autologon_user }}"
+        win_workman_autologon_password: "{{ logon_test_admin.win_workman_autologon_password }}"
+        win_workman_autologon_allow_admin: true
+
+    - &read_state
+      name: Read the console and the autologon state
+      ansible.windows.win_powershell:
+        script: |
+          $Ansible.Changed = $false
+          $winlogon = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon'
+          $force = $winlogon.PSObject.Properties['ForceAutoLogon']
+          $shell = @(Get-Process explorer -IncludeUserName -ErrorAction SilentlyContinue |
+            ForEach-Object { ($_.UserName -split '\\')[-1] } | Sort-Object -Unique)
+          $Ansible.Result = @{
+            desktop = $shell
+            logon_screen = [bool](Get-Process LogonUI -ErrorAction SilentlyContinue)
+            autologon = [string]$winlogon.AutoAdminLogon -eq '1'
+            autologon_user = [string]$winlogon.DefaultUserName
+            force = if ($force) { [string]$force.Value } else { $null }
+          }
+      register: logon_test_state
+
+    - name: Check step 1
+      ansible.builtin.assert:
+        that:
+          - logon_test_state.result.desktop == [ansible_user]
+          - not logon_test_state.result.autologon
+          - logon_test_state.result.force is none
+        fail_msg: "{{ logon_test_state.result | to_json }}"
+
+    # 2
+    - name: Log on the Ansible account again
+      ansible.builtin.include_role:
+        name: lineadicomando.win_workman.dispatcher
+      vars:
+        win_workman_tasks: [autologon-logon]
+        win_workman_autologon_user: "{{ logon_test_admin.win_workman_autologon_user }}"
+        win_workman_autologon_password: "{{ logon_test_admin.win_workman_autologon_password }}"
+        win_workman_autologon_allow_admin: true
+
+    - name: Check step 2
+      ansible.builtin.assert:
+        that:
+          - win_workman_autologon_state.result.console.desktop
+          - win_workman_autologon_logon is skipped
+        fail_msg: "{{ win_workman_autologon_state.result | to_json }}"
+
+    # 3
+    - name: Log on the test user with the Ansible account at the console
+      block:
+        - name: Log on the test user
+          ansible.builtin.include_role:
+            name: lineadicomando.win_workman.dispatcher
+          vars:
+            win_workman_tasks: [autologon-logon]
+            win_workman_autologon_user: "{{ logon_test_user }}"
+            win_workman_autologon_password: "{{ logon_test_password }}"
+
+        - name: Fail step 3
+          ansible.builtin.fail:
+            msg: autologon-logon logged off the user at the console
+      rescue:
+        - name: Check step 3
+          ansible.builtin.assert:
+            that: "'is logged on at the console' in ansible_failed_result.msg"
+            fail_msg: "{{ ansible_failed_result.msg }}"
+
+    # 4
+    - name: Log on the test user, replacing the session
+      ansible.builtin.include_role:
+        name: lineadicomando.win_workman.dispatcher
+      vars:
+        win_workman_tasks: [autologon-logon]
+        win_workman_autologon_user: "{{ logon_test_user }}"
+        win_workman_autologon_password: "{{ logon_test_password }}"
+        win_workman_autologon_replace_session: true
+
+    - *read_state
+
+    - name: Check step 4
+      ansible.builtin.assert:
+        that:
+          - logon_test_state.result.desktop == [logon_test_user]
+          - not logon_test_state.result.autologon
+          - logon_test_state.result.force is none
+        fail_msg: "{{ logon_test_state.result | to_json }}"
+
+    # 5
+    - name: Log on with a wrong password
+      block:
+        - name: Log on the Ansible account with a wrong password
+          ansible.builtin.include_role:
+            name: lineadicomando.win_workman.dispatcher
+          vars:
+            win_workman_tasks: [autologon-logon]
+            win_workman_autologon_user: "{{ logon_test_admin.win_workman_autologon_user }}"
+            win_workman_autologon_password: wrong-password
+            win_workman_autologon_allow_admin: true
+            win_workman_autologon_replace_session: true
+            win_workman_autologon_logon_timeout: 40
+
+        - name: Fail step 5
+          ansible.builtin.fail:
+            msg: autologon-logon succeeded with a wrong password
+      rescue:
+        - *read_state
+
+        - name: Check step 5
+          ansible.builtin.assert:
+            that:
+              - "'No desktop of the account' in (ansible_failed_result | string)"
+              - logon_test_state.result.desktop == []
+              - logon_test_state.result.logon_screen
+              - not logon_test_state.result.autologon
+              - logon_test_state.result.force is none
+            fail_msg: "{{ logon_test_state.result | to_json }}"
+
+    # 6
+    - name: Autologon of the test user, then logon
+      ansible.builtin.include_role:
+        name: lineadicomando.win_workman.dispatcher
+      vars:
+        win_workman_tasks: [autologon-on, autologon-logon]
+        win_workman_autologon_user: "{{ logon_test_user }}"
+        win_workman_autologon_password: "{{ logon_test_password }}"
+
+    - *read_state
+
+    - name: Check step 6
+      ansible.builtin.assert:
+        that:
+          - logon_test_state.result.desktop == [logon_test_user]
+          - logon_test_state.result.autologon
+          - logon_test_state.result.autologon_user == logon_test_user
+          - logon_test_state.result.force is none
+        fail_msg: "{{ logon_test_state.result | to_json }}"
+
+    # 7
+    - name: Log on another account while autologon is enabled
+      block:
+        - name: Log on the Ansible account
+          ansible.builtin.include_role:
+            name: lineadicomando.win_workman.dispatcher
+          vars:
+            win_workman_tasks: [autologon-logon]
+            win_workman_autologon_user: "{{ logon_test_admin.win_workman_autologon_user }}"
+            win_workman_autologon_password: "{{ logon_test_admin.win_workman_autologon_password }}"
+            win_workman_autologon_allow_admin: true
+            win_workman_autologon_replace_session: true
+
+        - name: Fail step 7
+          ansible.builtin.fail:
+            msg: autologon-logon replaced the autologon of another account
+      rescue:
+        - name: Check step 7
+          ansible.builtin.assert:
+            that: "'Autologon is enabled on' in ansible_failed_result.msg"
+            fail_msg: "{{ ansible_failed_result.msg }}"
+
+    # 8
+    - name: Turn autologon off
+      ansible.builtin.include_role:
+        name: lineadicomando.win_workman.dispatcher
+      vars:
+        win_workman_tasks: [autologon-off]
+
+    - name: Give the host a legal notice
+      ansible.windows.win_regedit:
+        path: "{{ logon_test_policies }}"
+        name: "{{ item.name }}"
+        data: "{{ item.data }}"
+        type: string
+      loop:
+        - { name: LegalNoticeCaption, data: Notice }
+        - { name: LegalNoticeText, data: This PC belongs to the test lab. }
+
+    - name: Log on with a legal notice
+      block:
+        - name: Log on the Ansible account
+          ansible.builtin.include_role:
+            name: lineadicomando.win_workman.dispatcher
+          vars:
+            win_workman_tasks: [autologon-logon]
+            win_workman_autologon_user: "{{ logon_test_admin.win_workman_autologon_user }}"
+            win_workman_autologon_password: "{{ logon_test_admin.win_workman_autologon_password }}"
+            win_workman_autologon_allow_admin: true
+            win_workman_autologon_replace_session: true
+            win_workman_autologon_logon_timeout: 60
+
+        - name: Fail step 8
+          ansible.builtin.fail:
+            msg: autologon-logon went past a legal notice
+      rescue:
+        - *read_state
+
+        - name: Check step 8
+          ansible.builtin.assert:
+            that:
+              - "'No desktop of the account' in (ansible_failed_result | string)"
+              - logon_test_state.result.desktop == []
+              - not logon_test_state.result.autologon
+              - logon_test_state.result.force is none
+            fail_msg: "{{ logon_test_state.result | to_json }}"
+      always:
+        - name: Remove the legal notice
+          ansible.windows.win_regedit:
+            path: "{{ logon_test_policies }}"
+            name: "{{ item }}"
+            state: absent
+          loop: [LegalNoticeCaption, LegalNoticeText]
+
+    - name: Remove the test user and its profile
+      ansible.windows.win_powershell:
+        parameters:
+          User: "{{ logon_test_user }}"
+        script: |
+          param([string]$User)
+          # The profile of a session just logged off stays loaded for a while
+          for ($i = 0; ; $i++) {
+            try {
+              Get-CimInstance Win32_UserProfile | Where-Object { $_.LocalPath -like "*\$User" } |
+                Remove-CimInstance -ErrorAction Stop
+              break
+            } catch {
+              if ($i -ge 11) { throw }
+              Start-Sleep -Seconds 5
+            }
+          }
+          Remove-LocalUser -Name $User
