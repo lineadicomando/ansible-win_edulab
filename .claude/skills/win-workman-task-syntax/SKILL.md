@@ -30,7 +30,8 @@ traps on the role page `docs/roles/{catalog,management,core}/<role>.md`. Worth k
 - `chkdsk` online scan; `chkdsk-fix[-restart][-force]` schedules the offline repair the
   scan asked for; `chkdsk-cancel` removes it from BootExecute.
 - `optimize`: a drive Windows is already optimizing is skipped
-  (`win_workman_optimize_when_busy`: `skip`, `wait`, `fail`).
+  (`win_workman_optimize_when_busy`: `skip`, `wait`, `fail`); `optimize-analyze` only
+  reads the fragmentation.
 - `lock-off` gives back only what `lock-on` saved; `lock-reset` for a host whose saved
   state is lost.
 - Naming: an action on the package is a verb (`on`, `off`, `noupdate`); on users' data
