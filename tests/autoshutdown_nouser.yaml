@@ -1,0 +1,301 @@
+---
+# Test for the nouser mode of autoshutdown: the scheduled task shuts the host
+# down only when no user session is open, whatever its state.
+#
+#   ansible-playbook tests/autoshutdown_nouser.yaml
+#   ansible-playbook tests/autoshutdown_nouser.yaml -e vm_host=student01
+#
+# On one host in any state with no user logged on (no revert needed), with a test
+# task far from its trigger time and started by hand (Start-ScheduledTask runs the
+# same action); autologon is turned off first, or a logoff would log back on:
+#   1. autoshutdown-on in nouser mode writes the script in a directory only
+#      SYSTEM and Administrators may change; a second run changes nothing
+#   2. logon of the Ansible account (autologon-logon): Active session, the task
+#      ends with 2 and the host stays on
+#   3. the session disconnected: Disconnected, 2 again, the host stays on
+#   4. the session logged off: the task ends with 0 and the host shuts down
+#   5. woken again: info shows the script's log, off removes task, script and
+#      log
+# Every step asserts its outcome, so a green run is a passing test.
+
+- name: Wake target VM
+  ansible.builtin.import_playbook: ../playbooks/wol.yaml
+  vars:
+    target_hosts: "{{ vm_host | default('teacher') }}"
+
+- name: Scheduled shutdown without users - autoshutdown nouser
+  hosts: "{{ vm_host | default('teacher') }}"
+  gather_facts: false
+  vars:
+    win_workman_autoshutdown_mode: nouser
+    win_workman_autoshutdown_task_path: \win_workman_test
+    win_workman_autoshutdown_task_name: AutoShutdownNouser
+    # Twelve hours from now on the controller: the trigger never fires during
+    # the test, the task is started by hand
+    win_workman_autoshutdown_schedule: "{{ '%02d:00' % ((now().hour + 12) % 24) }}"
+    win_workman_autoshutdown_warning: 30
+    nouser_test_dir: C:\ProgramData\win_workman\autoshutdown
+    # Long enough to see a wrong shutdown coming
+    nouser_test_grace: 60
+    # Starts the task and waits for its end; LastTaskResult is the script's exit code
+    nouser_test_run: |
+      param([string]$Path, [string]$Name)
+      $Ansible.Changed = $false
+      $before = (Get-ScheduledTaskInfo -TaskPath $Path -TaskName $Name).LastRunTime
+      Start-ScheduledTask -TaskPath $Path -TaskName $Name
+      $deadline = (Get-Date).AddSeconds(120)
+      do {
+        Start-Sleep -Seconds 3
+        $task = Get-ScheduledTask -TaskPath $Path -TaskName $Name
+        $info = $task | Get-ScheduledTaskInfo
+      } while (($task.State -eq 'Running' -or $info.LastRunTime -eq $before) -and (Get-Date) -lt $deadline)
+      $Ansible.Result = @{ code = [int]$info.LastTaskResult; state = "$($task.State)" }
+  tasks:
+    - name: Authorize SSH
+      ansible.builtin.include_role:
+        name: lineadicomando.win_workman.dispatcher
+      vars:
+        win_workman_tasks: [openssh-harden]
+
+    - name: Turn autologon off
+      ansible.builtin.include_role:
+        name: lineadicomando.win_workman.dispatcher
+      vars:
+        win_workman_tasks: [autologon-off]
+
+    - name: List sessions before the test
+      ansible.builtin.include_role:
+        name: lineadicomando.win_workman.pkg_utils
+        tasks_from: user_sessions
+
+    - name: Assert nobody is logged on
+      ansible.builtin.assert:
+        that: win_workman_user_sessions | length == 0
+        fail_msg: "Log these sessions off first: {{ win_workman_user_sessions }}"
+
+    # A run stopped half-way leaves the test task, script and log behind
+    - name: Remove the test task of an earlier run
+      ansible.builtin.include_role:
+        name: lineadicomando.win_workman.dispatcher
+      vars:
+        win_workman_tasks: [autoshutdown-off]
+
+    - name: Register the task in nouser mode
+      ansible.builtin.include_role:
+        name: lineadicomando.win_workman.dispatcher
+      vars:
+        win_workman_tasks: [autoshutdown-on]
+
+    - name: Assert the task runs the script
+      ansible.builtin.assert:
+        that:
+          - win_workman_autoshutdown_result is changed
+          - win_workman_autoshutdown_triggers | length == 1
+
+    - name: Register it again
+      ansible.builtin.include_role:
+        name: lineadicomando.win_workman.dispatcher
+      vars:
+        win_workman_tasks: [autoshutdown-on]
+
+    - name: Assert the second run changed nothing
+      ansible.builtin.assert:
+        that: win_workman_autoshutdown_result is not changed
+
+    - name: Read the task action and the script directory
+      ansible.windows.win_powershell:
+        script: |
+          param([string]$Path, [string]$Name, [string]$Dir)
+          $Ansible.Changed = $false
+          $action = (Get-ScheduledTask -TaskPath $Path -TaskName $Name).Actions[0]
+          $acl = Get-Acl -LiteralPath $Dir
+          $Ansible.Result = @{
+            execute = $action.Execute
+            arguments = $action.Arguments
+            owner = $acl.GetOwner([Security.Principal.SecurityIdentifier]).Value
+            # Anyone but SYSTEM and Administrators with more than read and execute
+            writers = @($acl.Access | Where-Object {
+                $_.AccessControlType -eq 'Allow' -and
+                $_.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value -notin 'S-1-5-18', 'S-1-5-32-544' -and
+                ($_.FileSystemRights -band [Security.AccessControl.FileSystemRights]'Write, Delete, ChangePermissions, TakeOwnership') -ne 0
+              } | ForEach-Object { "$($_.IdentityReference) $($_.FileSystemRights)" })
+            script = Test-Path -LiteralPath (Join-Path $Dir "$Name.ps1")
+          }
+        parameters:
+          Path: "{{ win_workman_autoshutdown_task_path }}\\"
+          Name: "{{ win_workman_autoshutdown_task_name }}"
+          Dir: "{{ nouser_test_dir }}"
+      register: nouser_test_setup
+
+    - name: Assert PowerShell runs a script no user may change
+      ansible.builtin.assert:
+        that:
+          - nouser_test_setup.result.execute is search('powershell\.exe$')
+          - nouser_test_setup.result.arguments is search(win_workman_autoshutdown_task_name ~ '\.ps1')
+          - nouser_test_setup.result.script
+          - nouser_test_setup.result.owner in ['S-1-5-18', 'S-1-5-32-544']
+          - nouser_test_setup.result.writers | length == 0
+        fail_msg: "{{ nouser_test_setup.result | to_json }}"
+
+    - name: Log on with the account of Ansible
+      ansible.builtin.include_role:
+        name: lineadicomando.win_workman.dispatcher
+      vars:
+        win_workman_tasks: [autologon-logon]
+        win_workman_autologon_user: "{{ ansible_user }}"
+        win_workman_autologon_password: "{{ ansible_password }}"
+        win_workman_autologon_allow_admin: true
+
+    - name: List sessions after the logon
+      ansible.builtin.include_role:
+        name: lineadicomando.win_workman.pkg_utils
+        tasks_from: user_sessions
+
+    - name: Assert one Active session
+      ansible.builtin.assert:
+        that:
+          - win_workman_user_sessions | length == 1
+          - win_workman_user_sessions[0].State == 'Active'
+        fail_msg: "Sessions: {{ win_workman_user_sessions }}"
+
+    - name: Run the task with an Active session
+      ansible.windows.win_powershell:
+        script: "{{ nouser_test_run }}"
+        parameters:
+          Path: "{{ win_workman_autoshutdown_task_path }}\\"
+          Name: "{{ win_workman_autoshutdown_task_name }}"
+      register: nouser_test_active
+
+    - name: Assert the script found the user
+      ansible.builtin.assert:
+        that: nouser_test_active.result.code == 2
+        fail_msg: "{{ nouser_test_active.result | to_json }}"
+
+    - name: Give a wrong shutdown the time to happen
+      ansible.builtin.pause:
+        seconds: "{{ nouser_test_grace }}"
+
+    - name: Assert the host is still on
+      ansible.windows.win_ping:
+
+    - name: Disconnect the session
+      ansible.windows.win_powershell:
+        script: |
+          param([int]$SessionId)
+          tsdiscon $SessionId
+          if ($LASTEXITCODE -ne 0) { throw "tsdiscon $SessionId exited $LASTEXITCODE" }
+        parameters:
+          SessionId: "{{ win_workman_user_sessions[0].SessionId }}"
+
+    - name: Run the task with a Disconnected session
+      ansible.windows.win_powershell:
+        script: "{{ nouser_test_run }}"
+        parameters:
+          Path: "{{ win_workman_autoshutdown_task_path }}\\"
+          Name: "{{ win_workman_autoshutdown_task_name }}"
+      register: nouser_test_disconnected
+
+    - name: Assert the script found the disconnected user
+      ansible.builtin.assert:
+        that: nouser_test_disconnected.result.code == 2
+        fail_msg: "{{ nouser_test_disconnected.result | to_json }}"
+
+    - name: Give a wrong shutdown the time to happen
+      ansible.builtin.pause:
+        seconds: "{{ nouser_test_grace }}"
+
+    - name: Assert the host is still on
+      ansible.windows.win_ping:
+
+    - name: Log the disconnected session off
+      ansible.windows.win_powershell:
+        script: |
+          param([int]$SessionId, [int]$TimeoutSec)
+          logoff $SessionId
+          $deadline = (Get-Date).AddSeconds($TimeoutSec)
+          while ((Get-Process explorer -ErrorAction SilentlyContinue) -and (Get-Date) -lt $deadline) {
+            Start-Sleep -Seconds 5
+          }
+          if (Get-Process explorer -ErrorAction SilentlyContinue) { throw "session $SessionId still has a shell" }
+        parameters:
+          SessionId: "{{ win_workman_user_sessions[0].SessionId }}"
+          TimeoutSec: 120
+
+    - name: Run the task with nobody logged on
+      ansible.windows.win_powershell:
+        script: "{{ nouser_test_run }}"
+        parameters:
+          Path: "{{ win_workman_autoshutdown_task_path }}\\"
+          Name: "{{ win_workman_autoshutdown_task_name }}"
+      register: nouser_test_nobody
+
+    - name: Assert the script started the shutdown
+      ansible.builtin.assert:
+        that: nouser_test_nobody.result.code == 0
+        fail_msg: "{{ nouser_test_nobody.result | to_json }}"
+
+    - name: Assert the host goes offline
+      ansible.builtin.wait_for:
+        host: "{{ ansible_host }}"
+        port: "{{ ansible_port | default(22) }}"
+        state: stopped
+        delay: 15
+        timeout: 300
+      delegate_to: localhost
+
+- name: Wake target VM again
+  ansible.builtin.import_playbook: ../playbooks/wol.yaml
+  vars:
+    target_hosts: "{{ vm_host | default('teacher') }}"
+
+- name: Scheduled shutdown without users - info and off
+  hosts: "{{ vm_host | default('teacher') }}"
+  gather_facts: false
+  vars:
+    win_workman_autoshutdown_mode: nouser
+    win_workman_autoshutdown_task_path: \win_workman_test
+    win_workman_autoshutdown_task_name: AutoShutdownNouser
+    nouser_test_dir: C:\ProgramData\win_workman\autoshutdown
+  tasks:
+    - name: Report the task
+      ansible.builtin.include_role:
+        name: lineadicomando.win_workman.dispatcher
+      vars:
+        win_workman_tasks: [autoshutdown-info]
+
+    - name: Assert info shows the three runs of the script
+      ansible.builtin.assert:
+        that:
+          - win_workman_autoshutdown_log_tail.result | length == 3
+          - "win_workman_autoshutdown_log_tail.result[0] is search('staying on, logged on: .*[(]Active[)]')"
+          - "win_workman_autoshutdown_log_tail.result[1] is search('staying on, logged on: .*[(]Disconnected[)]')"
+          - "win_workman_autoshutdown_log_tail.result[2] is search('no user session, shutdown.exe exited 0')"
+        fail_msg: "{{ win_workman_autoshutdown_log_tail.result | default([]) }}"
+
+    - name: Remove the task
+      ansible.builtin.include_role:
+        name: lineadicomando.win_workman.dispatcher
+      vars:
+        win_workman_tasks: [autoshutdown-off]
+
+    - name: Read what is left
+      ansible.windows.win_powershell:
+        script: |
+          param([string]$Path, [string]$Name, [string]$Dir)
+          $Ansible.Changed = $false
+          $Ansible.Result = @{
+            task = [bool](Get-ScheduledTask -TaskPath $Path -TaskName $Name -ErrorAction SilentlyContinue)
+            files = @(Get-ChildItem -LiteralPath $Dir -Filter "$Name.*" -ErrorAction SilentlyContinue | ForEach-Object Name)
+          }
+        parameters:
+          Path: "{{ win_workman_autoshutdown_task_path }}\\"
+          Name: "{{ win_workman_autoshutdown_task_name }}"
+          Dir: "{{ nouser_test_dir }}"
+      register: nouser_test_left
+
+    - name: Assert off removed task, script and log
+      ansible.builtin.assert:
+        that:
+          - not nouser_test_left.result.task
+          - nouser_test_left.result.files | length == 0
+        fail_msg: "{{ nouser_test_left.result | to_json }}"

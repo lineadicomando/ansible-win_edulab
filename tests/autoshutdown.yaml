@@ -7,7 +7,7 @@
 #
 # From the baseline snapshot, on every host:
 #   1. invalid settings are refused and leave no task behind: an unquoted time,
-#      an unknown day, the nouser mode, a malformed argument, a relative path
+#      an unknown day, an unknown mode, a malformed argument, a relative path
 #   2. a schedule with different times on different days gives one trigger per
 #      entry, and a second run changes nothing
 #   3. a custom task name and path are honoured, and off removes that task
@@ -92,13 +92,13 @@
           ansible.builtin.set_fact:
             autoshutdown_test_refused: "{{ autoshutdown_test_refused + ['day'] }}"
 
-    - name: The nouser mode is refused until it is implemented
+    - name: An unknown mode is refused
       block:
-        - name: Run autoshutdown in nouser mode
+        - name: Run autoshutdown in an unknown mode
           ansible.builtin.include_role:
             name: lineadicomando.win_workman.dispatcher
           vars:
-            win_workman_autoshutdown_mode: nouser
+            win_workman_autoshutdown_mode: sometimes
             win_workman_tasks: [autoshutdown]
       rescue:
         - name: Record the refusal
