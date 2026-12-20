@@ -63,7 +63,9 @@ Action-only roles (`restart`, `wol`, `sfc`, …): `name`, `role`, `default_actio
 - **Inline hooks**: `before_install_ps_script` and the others run PowerShell; set
   `$Ansible.Changed = $false` unless something changed. Hook files:
   **win-workman-new-role**.
-- `shortcuts` may be a Jinja expression returning a list or `[]`.
+- Optional shortcuts: keep the list and set `shortcuts_create: <bool>` (`chrome`,
+  `brave`, `googledrive`); an empty list would stop `off` removing earlier ones.
+- `services[]`: `name` only is enough (`state` default `started`, `start_mode` kept).
 
 ## Mistakes
 

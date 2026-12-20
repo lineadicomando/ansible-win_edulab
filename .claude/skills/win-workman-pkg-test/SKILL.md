@@ -51,6 +51,19 @@ On the console (**win-edulab-vm-gui**): after step 4 log on and check the shortc
 desktop and Start, start the program, its language and first-run dialogs; after step 8,
 that they are gone. Per-user packages: log on as the test user.
 
+## Shared code and edge cases
+
+- A `pkg_utils` branch no role reaches: a one-off `local/` playbook that loads a role's
+  vars (`include_vars: "{{ playbook_dir }}/../ansible_collections/lineadicomando/win_workman/roles/<role>/vars/main.yaml"`)
+  and includes `pkg_utils` `tasks_from: pkg_workflow` with `win_workman_action` and
+  `win_workman_schema: "{{ ... | combine({...}) }}"` (examples: `local/test_*.yaml`).
+- An older release installed: set `DisplayName`/`DisplayVersion` of its Uninstall key
+  back, then `info`, `on` (upgrade), `off`.
+- A program left open (`kill_processes`): start it from a SYSTEM scheduled task, which
+  outlives the SSH session (browsers with `--headless=new`), then `off`.
+- A detected condition with an override variable (`win_workman_winfsp_virtio_guest`):
+  set it to test the other branch on the same VM.
+
 ## A test playbook in tests/
 
 Revert, wake, then the dispatcher with `openssh-harden` first. Check the targets with
