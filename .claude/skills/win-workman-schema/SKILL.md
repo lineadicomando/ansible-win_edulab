@@ -37,7 +37,7 @@ win_workman_<schema>_schema:
     - description: "App"
       src: "%ProgramFiles%\\App\\app.exe"
       dest: '%Public%\Desktop\App.lnk'        # or %ProgramData%\Microsoft\Windows\Start Menu\Programs\
-      icon: "%ProgramFiles%\\App\\app.exe,0"  # icon and directory are required by the task
+      icon: "%ProgramFiles%\\App\\app.exe,0"  # optional (default: the target's icon), directory too
       directory: "%ProgramFiles%\\App\\"
 ```
 
