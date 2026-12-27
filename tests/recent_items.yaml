@@ -1,0 +1,50 @@
+# Test for recent_items: with off no program records an opened document, 64-bit or
+# 32-bit; with on Windows records again.
+#
+#   ansible-playbook tests/recent_items.yaml
+#   ansible-playbook tests/recent_items.yaml -e vm_host=teacher
+#
+# On a running Windows host with the Ansible account logged on at the console: without a
+# desktop session Windows records nothing. No snapshot needed: it leaves Windows' default
+# (the state of recent_items-on) and removes its own files and shortcuts. Each step calls
+# SHAddToRecentDocs, as programs do, in new processes of that session (a scheduled task)
+# and looks for the shortcuts in the account's Recent folder:
+#   1. on: recorded by both processes (the check itself works)
+#   2. off: recorded by neither; both policies set; again: no change
+#   3. off with clear_on_exit false: only the recording policy left
+#   4. on: recorded again, no policy left; again: no change
+# Not covered: the Explorer already running, which obeys from the next logon, and the
+# emptying (checked by hand, see the role page).
+
+- name: Recent items
+  hosts: "{{ vm_host | default('student01') }}"
+  gather_facts: false
+  vars:
+    ri_steps:
+      - { name: on first, task: recent_items-on, clearing: true, recorded: true, history: 0, on_exit: 0 }
+      - { name: "off", task: recent_items-off, clearing: true, recorded: false, history: 1, on_exit: 1 }
+      - { name: off again, task: recent_items-off, clearing: true, recorded: false, history: 1, on_exit: 1, same: true }
+      - { name: off without clearing, task: recent_items-off, clearing: false, recorded: false, history: 1, on_exit: 0 }
+      - { name: "on", task: recent_items-on, clearing: true, recorded: true, history: 0, on_exit: 0 }
+      - { name: on again, task: recent_items-on, clearing: true, recorded: true, history: 0, on_exit: 0, same: true }
+  tasks:
+    - name: Look for the desktop session of the Ansible account
+      ansible.windows.win_powershell:
+        script: |
+          $Ansible.Changed = $false
+          $Ansible.Result = @(Get-Process -Name explorer -IncludeUserName -ErrorAction SilentlyContinue |
+            Where-Object { $_.UserName -like "*\$env:USERNAME" }).Count -gt 0
+      register: ri_session
+
+    - name: Stop without a desktop session
+      ansible.builtin.assert:
+        that: ri_session.result
+        fail_msg: "Log {{ ansible_user }} on at the console first (tools/vm/vmgui.py)."
+
+    - name: Run the steps
+      ansible.builtin.include_tasks: recent_items/step.yaml
+      loop: "{{ ri_steps }}"
+      loop_control:
+        loop_var: ri_step
+        index_var: ri_index
+        label: "{{ ri_step.name }}"

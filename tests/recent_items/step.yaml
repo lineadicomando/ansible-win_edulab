@@ -1,0 +1,78 @@
+# One step of tests/recent_items.yaml: apply, record two documents, compare.
+- name: Read the policies before the step
+  ansible.windows.win_powershell:
+    script: &ri_policies |
+      $Ansible.Changed = $false
+      $p = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\Explorer'
+      $Ansible.Result = @{ history = [int]$p.NoRecentDocsHistory; on_exit = [int]$p.ClearRecentDocsOnExit }
+  register: ri_before
+
+- name: Apply the action
+  ansible.builtin.include_role:
+    name: lineadicomando.win_workman.dispatcher
+  vars:
+    win_workman_tasks: ["{{ ri_step.task }}"]
+    win_workman_recent_items_clear_on_exit: "{{ ri_step.clearing }}"
+
+- name: Read the policies after the step
+  ansible.windows.win_powershell:
+    script: *ri_policies
+  register: ri_after
+
+- name: Record a document from a 64-bit and a 32-bit process
+  ansible.windows.win_powershell:
+    parameters:
+      Step: "{{ ri_index }}"
+    script: |
+      param([int]$Step)
+      $ErrorActionPreference = 'Stop'
+      $Ansible.Changed = $false
+      # Not in TEMP: Windows does not record the documents opened from there
+      $dir = Join-Path $env:SystemDrive 'recent_items_test'
+      $recent = Join-Path $env:APPDATA 'Microsoft\Windows\Recent'
+      $null = New-Item -ItemType Directory -Path $dir -Force
+      $add = Join-Path $dir 'add.ps1'
+      Set-Content -LiteralPath $add -Value @'
+      param([string]$Doc)
+      Add-Type -Namespace RecentItems -Name Shell -MemberDefinition '[DllImport("shell32.dll", CharSet=CharSet.Unicode)] public static extern void SHAddToRecentDocs(uint flags, string path);'
+      [RecentItems.Shell]::SHAddToRecentDocs(3, $Doc)
+      Start-Sleep -Seconds 3
+      Set-Content -LiteralPath "$Doc.done" -Value 'x'
+      '@
+      $actions = @()
+      $docs = @()
+      foreach ($bits in @{ name = 'x64'; dir = 'System32' }, @{ name = 'x86'; dir = 'SysWOW64' }) {
+        $doc = Join-Path $dir "recent_items_$($bits.name)_$Step.txt"
+        Set-Content -LiteralPath $doc -Value 'x'
+        $docs += $doc
+        $actions += New-ScheduledTaskAction -Execute "$env:SystemRoot\$($bits.dir)\WindowsPowerShell\v1.0\powershell.exe" `
+          -Argument "-NoProfile -NonInteractive -STA -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$add`" -Doc `"$doc`""
+      }
+      $principal = New-ScheduledTaskPrincipal -UserId ([Security.Principal.WindowsIdentity]::GetCurrent().Name) -LogonType Interactive
+      $null = Register-ScheduledTask -TaskName recent_items_test -Action $actions -Principal $principal -Force
+      $found = @{}
+      try {
+        Start-ScheduledTask -TaskName recent_items_test
+        for ($i = 0; $i -lt 60 -and @($docs | Where-Object { Test-Path -LiteralPath "$_.done" }).Count -lt 2; $i++) { Start-Sleep -Seconds 1 }
+        if ($i -ge 60) { throw 'The two processes did not end in 60 s' }
+        foreach ($name in 'x64', 'x86') {
+          $found[$name] = @(Get-ChildItem -LiteralPath $recent -Filter "recent_items_${name}_$Step*.lnk").Count -gt 0
+        }
+      } finally {
+        Unregister-ScheduledTask -TaskName recent_items_test -Confirm:$false
+        Get-ChildItem -LiteralPath $recent -Filter '*recent_items_*.lnk' | Remove-Item -Force
+        Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue
+      }
+      $Ansible.Result = $found
+  register: ri_found
+
+- name: Compare with what the step expects
+  ansible.builtin.assert:
+    that:
+      - ri_found.result.x64 == ri_step.recorded
+      - ri_found.result.x86 == ri_step.recorded
+      - ri_after.result.history == ri_step.history
+      - ri_after.result.on_exit == ri_step.on_exit
+      - not (ri_step.same | default(false)) or ri_after.result == ri_before.result
+    fail_msg: "{{ ri_step.name }}: found {{ ri_found.result }}, policies {{ ri_after.result }}"
+    success_msg: "{{ ri_step.name }}: found {{ ri_found.result }}, policies {{ ri_after.result }}"
