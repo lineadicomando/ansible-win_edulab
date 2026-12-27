@@ -49,12 +49,13 @@ Host variable: `vm_host` unless noted; default host in brackets.
 | `shutdown_off.yaml` | `shutdown.yaml` and shutdown-only `win_wm.yaml` count an off host as done (`wf_off_is_done`); a mixed `todo` fails it | [teacher] + ghost |
 | `shutdown_if_nouser.yaml` | `shutdown-if-nouser`: stays on with an Active or Disconnected session | [teacher] |
 | `usr_zed.yaml` | per-user deferred install (`usr`) on `zed` with domain users; runs `samba_dc.yaml` for its host first | DC + [teacher] |
+| `usr_purge.yaml` | `usr-purge` on `zed`: refused with copies installed or a locked hive, forced, without a policy, clean; about 8 min. No snapshot, domain or desktop session. Includes `usr_purge/refused.yaml` | [student01] |
 | `samba_share.yaml` | shared folders: SMB rights, drive mapping at logon, revoke, delete | DC + [teacher] |
 
 Every test reverts its VMs to `baseline` (`virsh.yaml`), wakes them (`playbooks/wol.yaml`
 via `virsh_wakeonlan`: [`docs/test-vms.md`](../docs/test-vms.md#wake-on-lan-for-libvirt-domains))
 and, except `w32time` and the domain tests, runs `openssh-harden` first. Exceptions that revert
-nothing: `shutdown_wait`, `shutdown_off`, `samba_share`, `samba_dc_users` alone,
+nothing: `shutdown_wait`, `shutdown_off`, `recent_items`, `usr_purge`, `samba_share`, `samba_dc_users` alone,
 `w32time -e w32time_test=domain` (they run on what `samba_dc.yaml` or `usr_zed.yaml`
 left); `usr_zed` reverts through `samba_dc.yaml`.
 

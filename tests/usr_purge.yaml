@@ -1,0 +1,240 @@
+---
+# Test for usr-purge (pkg_utils), on the zed role: refused while a profile has the
+# package or cannot be read, then forced, then with no copy left.
+#
+#   ansible-playbook tests/usr_purge.yaml
+#   ansible-playbook tests/usr_purge.yaml -e vm_host=teacher
+#
+# On a running Windows host without Zed nor per-user policies. No snapshot, domain or
+# desktop session needed: the copies are uninstall keys written in HKCU, for the Ansible
+# account and for a local test user who is not logged on; the test removes them, the user
+# and its profile. A real install and uninstall: usr_zed.yaml.
+#   1. a copy for both users: refused, both named, nothing removed
+#   2. a copy for the test user alone, outside the targets, without a version: refused
+#   3. no copy, but the test user's NTUSER.DAT locked: refused, named as not readable
+#   4. a copy, forced: policy, payload, task and tree gone, the copy stays
+#   5. a copy but no policy any more: no failure, no change
+#   6. policy again, for the Users group, no copy: purged without forcing; usr-info gives
+#      a single target as a list and every user its rule
+
+- name: Purge of a per-user policy
+  hosts: "{{ vm_host | default('student01') }}"
+  gather_facts: false
+  vars:
+    up_user: usrpurge
+    up_password: "{{ lookup('ansible.builtin.password', '/dev/null', length=20, chars=['ascii_letters', 'digits']) }}Aa1!"
+    up_key: HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{2DB0DA96-CA55-49BB-AF4F-64AF36A86712}_is1
+    # The role answers for the Ansible account; the test user comes from the become
+    up_become: &up_become
+      ansible_become: true
+      ansible_become_method: ansible.builtin.runas
+      ansible_become_user: "{{ up_user }}"
+      ansible_become_password: "{{ up_password }}"
+  tasks:
+    - name: Fix the test user password for this run
+      ansible.builtin.set_fact:
+        up_password: "{{ up_password }}"
+      no_log: true
+
+    - name: Read the state of the host
+      ansible.windows.win_powershell: &up_state
+        parameters:
+          Key: "{{ up_key }}"
+        script: |
+          param([string]$Key)
+          $Ansible.Changed = $false
+          $root = 'C:\ProgramData\win_workman\usr'
+          $Ansible.Result = [ordered]@{
+            tree = Test-Path -LiteralPath $root
+            policy = Test-Path -LiteralPath "$root\policies\zed.json"
+            payload = @(Get-ChildItem -LiteralPath "$root\payload\zed" -Recurse -File -ErrorAction SilentlyContinue).Count -gt 0
+            task = $null -ne (Get-ScheduledTask -TaskPath '\win_workman\' -TaskName usr-agent -ErrorAction SilentlyContinue)
+            zed_copy = Test-Path -LiteralPath $Key
+            hives = @(Get-ChildItem Registry::HKEY_USERS | Where-Object Name -like '*wm_usr*').Count
+          }
+      register: up_before
+
+    - name: Stop on a host that already has Zed or per-user policies
+      ansible.builtin.assert:
+        that: not (up_before.result.tree or up_before.result.task or up_before.result.zed_copy)
+        fail_msg: "{{ up_before.result | to_json }}"
+
+    - name: Test the purge
+      block:
+        - name: Create the test user
+          ansible.windows.win_user:
+            name: "{{ up_user }}"
+            password: "{{ up_password }}"
+            groups: [Users]
+          no_log: true
+
+        - name: Stage the policy
+          ansible.builtin.include_role:
+            name: lineadicomando.win_workman.dispatcher
+          vars:
+            win_workman_tasks: ["zed-usr-on-{{ ansible_user }}"]
+
+        - name: Add a copy for the Ansible account
+          ansible.windows.win_powershell: &up_add
+            parameters:
+              Key: "{{ up_key }}"
+            script: |
+              param([string]$Key)
+              New-Item -Path $Key -Force | Out-Null
+              Set-ItemProperty -LiteralPath $Key -Name DisplayVersion -Value '1.0.0'
+
+        # Without a version: the key alone makes the copy
+        - name: Add a copy for the test user
+          ansible.windows.win_powershell: &up_add_bare
+            parameters:
+              Key: "{{ up_key }}"
+            script: |
+              param([string]$Key)
+              New-Item -Path $Key -Force | Out-Null
+          vars: *up_become
+
+        - name: Purge with both copies
+          ansible.builtin.include_tasks: usr_purge/refused.yaml
+          vars:
+            up_named: ["{{ ansible_user }}", "{{ up_user }}"]
+            up_not_named: []
+            up_reason: Still installed for
+
+        - name: Remove the copy of the Ansible account
+          ansible.windows.win_powershell: &up_remove
+            parameters:
+              Key: "{{ up_key }}"
+            script: |
+              param([string]$Key)
+              Remove-Item -LiteralPath $Key -Recurse -Force
+
+        - name: Purge with the copy of the test user
+          ansible.builtin.include_tasks: usr_purge/refused.yaml
+          vars:
+            up_named: ["{{ up_user }}"]
+            up_not_named: ["{{ ansible_user }}"]
+            up_reason: Still installed for
+
+        - name: Remove the copy of the test user
+          ansible.windows.win_powershell: *up_remove
+          vars: *up_become
+
+        # A process outside the SSH session, which ends with the task
+        - name: Lock the hive of the test user
+          ansible.windows.win_powershell:
+            parameters:
+              User: "{{ up_user }}"
+            script: |
+              param([string]$User)
+              $ErrorActionPreference = 'Stop'
+              $userProfile = Get-CimInstance Win32_UserProfile | Where-Object { $_.LocalPath -match "\\$User$" }
+              $deadline = (Get-Date).AddSeconds(60)
+              while ((Test-Path "Registry::HKEY_USERS\$($userProfile.SID)") -and (Get-Date) -lt $deadline) { Start-Sleep 2 }
+              $file = Join-Path $userProfile.LocalPath 'NTUSER.DAT'
+              $code = "`$f = [IO.File]::Open('$file', 'Open', 'Read', 'None'); Start-Sleep 600"
+              $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($code))
+              $started = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = "powershell.exe -NoProfile -EncodedCommand $encoded" }
+              $locked = $false
+              while (-not $locked -and (Get-Date) -lt $deadline) {
+                Start-Sleep 1
+                try { [IO.File]::Open($file, 'Open', 'Read', 'ReadWrite').Close() } catch { $locked = $true }
+              }
+              if (-not $locked) { throw "$file not locked" }
+              $Ansible.Result = $started.ProcessId
+          register: up_lock
+
+        - name: Purge with a hive that cannot be read
+          ansible.builtin.include_tasks: usr_purge/refused.yaml
+          vars:
+            up_named: ["{{ up_user }}"]
+            up_not_named: ["{{ ansible_user }}", Still installed for]
+            up_reason: Not readable
+
+        - name: Release the hive of the test user
+          ansible.windows.win_powershell: &up_release
+            parameters:
+              Id: "{{ up_lock.result }}"
+            script: |
+              param([int]$Id)
+              Stop-Process -Id $Id -Force -ErrorAction SilentlyContinue
+              Wait-Process -Id $Id -Timeout 20 -ErrorAction SilentlyContinue
+
+        - name: Add the copy of the Ansible account again
+          ansible.windows.win_powershell: *up_add
+
+        - name: Purge by force
+          ansible.builtin.include_role:
+            name: lineadicomando.win_workman.dispatcher
+          vars:
+            win_workman_usr_purge_force: true
+            win_workman_tasks: [zed-usr-purge]
+
+        - name: Read the state after the forced purge
+          ansible.windows.win_powershell: *up_state
+          register: up_forced
+
+        - name: Check the forced purge
+          ansible.builtin.assert:
+            that:
+              - win_workman_usr_purge_result is changed
+              - not (up_forced.result.tree or up_forced.result.task)
+              - up_forced.result.zed_copy
+            fail_msg: "{{ up_forced.result | to_json }}"
+
+        - name: Purge without a policy
+          ansible.builtin.include_role:
+            name: lineadicomando.win_workman.dispatcher
+          vars:
+            win_workman_usr_purge_force: false
+            win_workman_tasks: [zed-usr-purge]
+
+        - name: Check that it changed nothing
+          ansible.builtin.assert:
+            that: win_workman_usr_purge_result is not changed
+
+        - name: Remove the copy again
+          ansible.windows.win_powershell: *up_remove
+
+        - name: Stage the policy again and purge it
+          ansible.builtin.include_role:
+            name: lineadicomando.win_workman.dispatcher
+          vars:
+            win_workman_usr_purge_force: false
+            win_workman_usr_targets: [S-1-5-32-545]
+            win_workman_tasks: [zed-usr-on, zed-usr-purge]
+
+        - name: Read the state after the purge
+          ansible.windows.win_powershell: *up_state
+          register: up_after
+
+        - name: Check that nothing is left
+          ansible.builtin.assert:
+            that:
+              - win_workman_usr_purge_result is changed
+              - up_after.result.values() | map('int') | sum == 0
+              - win_workman_usr_info.result.policy.targets | type_debug == 'list'
+              - win_workman_usr_info.result.users | rejectattr('rule', 'eq', 'group rules') | list == []
+            fail_msg: "{{ up_after.result | to_json }} {{ win_workman_usr_info.result | to_json }}"
+
+      always:
+        - name: Remove what the test made
+          ansible.windows.win_powershell:
+            parameters:
+              Key: "{{ up_key }}"
+              User: "{{ up_user }}"
+              LockId: "{{ (up_lock | default({})).result | default(0, true) }}"
+            script: |
+              param([string]$Key, [string]$User, [int]$LockId)
+              $ErrorActionPreference = 'Stop'
+              if ($LockId) { Stop-Process -Id $LockId -Force -ErrorAction SilentlyContinue; Start-Sleep 2 }
+              Remove-Item -LiteralPath $Key -Recurse -Force -ErrorAction SilentlyContinue
+              Get-CimInstance Win32_UserProfile | Where-Object { $_.LocalPath -match "\\$User$" } | Remove-CimInstance
+              Remove-LocalUser -Name $User -ErrorAction SilentlyContinue
+              $Ansible.Result = @{ profile = Test-Path "C:\Users\$User" }
+
+        - name: Purge what a failed run left
+          ansible.builtin.include_role:
+            name: lineadicomando.win_workman.dispatcher
+          vars:
+            win_workman_usr_purge_force: true
+            win_workman_tasks: [zed-usr-purge]

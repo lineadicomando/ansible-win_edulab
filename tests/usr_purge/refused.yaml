@@ -1,0 +1,41 @@
+---
+# A purge that must fail, naming up_named under up_reason and not up_not_named, and
+# leave policy, payload and task on the host.
+- name: Expect a refusal
+  block:
+    - name: Purge
+      ansible.builtin.include_role:
+        name: lineadicomando.win_workman.dispatcher
+      vars:
+        win_workman_usr_purge_force: false
+        win_workman_tasks: [zed-usr-purge]
+
+    - name: Note that it was not refused
+      ansible.builtin.set_fact:
+        up_message: ""
+  rescue:
+    - name: Keep the message
+      ansible.builtin.set_fact:
+        up_message: "{{ ansible_failed_result.msg | default('') }}"
+
+- name: Read the state after the refusal
+  ansible.windows.win_powershell:
+    script: |
+      $Ansible.Changed = $false
+      $root = 'C:\ProgramData\win_workman\usr'
+      $Ansible.Result = [ordered]@{
+        policy = Test-Path -LiteralPath "$root\policies\zed.json"
+        payload = @(Get-ChildItem -LiteralPath "$root\payload\zed" -Recurse -File -ErrorAction SilentlyContinue).Count -gt 0
+        task = $null -ne (Get-ScheduledTask -TaskPath '\win_workman\' -TaskName usr-agent -ErrorAction SilentlyContinue)
+        no_hive_left = @(Get-ChildItem Registry::HKEY_USERS | Where-Object Name -like '*wm_usr*').Count -eq 0
+      }
+  register: up_refused
+
+- name: Check the refusal
+  ansible.builtin.assert:
+    that:
+      - up_reason in up_message
+      - up_named | reject('in', up_message) | list == []
+      - up_not_named | select('in', up_message) | list == []
+      - up_refused.result.values() | select | list | length == 4
+    fail_msg: "{{ up_message }} {{ up_refused.result | to_json }}"
