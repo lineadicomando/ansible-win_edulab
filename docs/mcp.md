@@ -124,6 +124,11 @@ cut at 4000 characters per host and 24000 in total.
 `run_status` reads without waiting; `wait_run` blocks until the end marker (sending
 progress notifications), else returns still `running` with the line to resume from.
 
+Size of a result: `run_tasks`, `run_playbook`, `run_status` and `wait_run` carry at most
+40000 characters of output and 4000 of one line. The first two leave out the middle and
+say so; the others stop before `max_lines` and give the `since_line` to go on from. The
+log is always complete.
+
 ### Preflight (`mcp/preflight.py`, `run_playbook` and `run_powershell`)
 
 Refuses the run, listing every problem, when:

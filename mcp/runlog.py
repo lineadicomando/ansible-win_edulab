@@ -30,7 +30,7 @@ import subprocess
 import sys
 import tempfile
 import threading
-from collections.abc import Callable, Coroutine
+from collections.abc import Callable, Coroutine, Iterable
 from datetime import datetime
 from pathlib import Path
 from typing import Any, NamedTuple
@@ -48,6 +48,13 @@ PROGRESS_INTERVAL = 1.0
 # How often await_run looks at a running log. Ansible runs take minutes, so a
 # couple of seconds of latency costs nothing and keeps the polling cheap.
 WAIT_POLL_INTERVAL = 2.0
+
+# Most characters of a run's output one tool result carries. A loop over
+# thousands of items prints a line or more for each, and its final result
+# repeats them all on one line: returned whole, a large enough output costs the
+# client its connection. The log on disk is always complete.
+MAX_OUTPUT_CHARS = 40000
+MAX_LINE_CHARS = 4000
 
 # Lines await_run reads per poll to keep its progress summary current. Higher
 # than any single poll can produce, so the summary never falls behind.
@@ -659,8 +666,57 @@ async def await_run(
     # a different, larger one.
     return await asyncio.to_thread(read_log, root, run, since_line, max_lines)
 
+
+def _clip_line(line: str) -> str:
+    if len(line) <= MAX_LINE_CHARS:
+        return line
+    # Both ends: a failed task's message can sit at either one of its result.
+    half = MAX_LINE_CHARS // 2
+    return f"{line[:half]} [... {len(line) - 2 * half} more characters in the log ...] {line[-half:]}"
+
+
+def clip_output(output: str) -> str:
+    """A finished run's output, cut to what a tool result can carry.
+
+    Over the limit, the middle goes: the start says what ran, and the end, which
+    gets most of the room, holds the failures and the recap.
+    """
+    lines = [_clip_line(line) for line in output.splitlines()]
+    if sum(len(line) + 1 for line in lines) <= MAX_OUTPUT_CHARS:
+        return "\n".join(lines) + ("\n" if output.endswith("\n") else "")
+
+    def fitting(candidates: Iterable[str], room: int) -> int:
+        count = 0
+        for line in candidates:
+            room -= len(line) + 1
+            if room < 0:
+                break
+            count += 1
+        return count
+
+    head = fitting(lines, MAX_OUTPUT_CHARS // 4)
+    tail = fitting(reversed(lines), MAX_OUTPUT_CHARS - MAX_OUTPUT_CHARS // 4)
+    cut = len(lines) - head - tail
+    return "\n".join(
+        [*lines[:head], "", f"[... {cut} lines left out: the log has them all ...]", "", *lines[-tail:]]
+    ) + "\n"
+
+
+def _fit_status(status: RunStatus) -> RunStatus:
+    """status with only the lines a tool result can carry; the rest is for the next call."""
+    lines: list[str] = []
+    room = MAX_OUTPUT_CHARS
+    for line in map(_clip_line, status.lines):
+        room -= len(line) + 1
+        if room < 0:
+            break
+        lines.append(line)
+    return status._replace(lines=lines, next_line=status.next_line - len(status.lines) + len(lines))
+
+
 def format_status(status: RunStatus, tool: str = "run_status") -> str:
     """Render a RunStatus for an MCP tool result."""
+    status = _fit_status(status)
     if status.running:
         state = "running"
     else:

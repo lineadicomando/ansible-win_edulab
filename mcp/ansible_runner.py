@@ -3,7 +3,7 @@ from pathlib import Path
 
 from jsonschema import Draft202012Validator
 
-from runlog import NotifyFn, RunResult, RunStatus, await_run, read_log, run_logged_async, secret_strings, start_logged, unsafe_extra_vars
+from runlog import NotifyFn, RunResult, RunStatus, await_run, clip_output, read_log, run_logged_async, secret_strings, start_logged, unsafe_extra_vars
 
 PROJECT_ROOT = Path(__file__).parent.parent
 
@@ -128,7 +128,7 @@ async def run_command(
 ) -> str:
     """run_raw, rendered for a tool result: output, exit code, log path."""
     result = await run_raw(cmd, label, notify, timeout, env, redact)
-    output = result.output
+    output = clip_output(result.output)
     if result.returncode != 0:
         output += f"\n[exit code {result.returncode}]"
     return f"{output}\n[log] {result.log_path}"
