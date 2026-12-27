@@ -73,7 +73,7 @@ project's `git status` clean. Run git inside
 | `python310`…`python315` | `python.org/ftp/python/` listing | no (`.sha256` 404; release page has md5 only) |
 | Vivaldi | `vivaldi.com/download/` (lists old versions: filter) | no |
 | Blender | `download.blender.org/release/` | no |
-| `libreoffice` (branches still, fresh) | `download.documentfoundation.org/libreoffice/stable/` (current of each branch; `testing/` is pre-release) | **yes**: `download.documentfoundation.org/.../<file>.msi.sha256` (not `.sha256sum`, not on the pinned mirror) |
+| `libreoffice` (branches still, fresh) | `download.documentfoundation.org/libreoffice/stable/` (current of each branch; `testing/` is pre-release) | **yes**: `download.documentfoundation.org/.../<file>.msi.sha256` (not `.sha256sum`, not on every mirror); the role downloads from `downloadarchive.documentfoundation.org/libreoffice/old/<full version>/`, which keeps every release |
 | `vlc` | `download.videolan.org/pub/videolan/vlc/` (`last/`) | **yes**: `<version>/win64/<file>.exe.sha256` |
 | `vcredist14` | redirect of `https://aka.ms/vc14/vc_redist.x64.exe` (`curl -sIL`); download (~19 MB), `ProductVersion` of its version resource = DisplayVersion | **yes**: the final `download.visualstudio.microsoft.com/download/pr/<guid>/<SHA256>/VC_redist.x64.exe` carries it (lowercase). Pin that permalink, not `aka.ms`; version in `win_workman_vcredist14_version` |
 | Evergreen URLs — `chrome`, `edge`, `gcpw`, `googledrive`, `brave`, `postman` | no version in the URL: vendor release notes, or install and `info` | n/a: the file changes silently. `chrome` omits `checksum`; `edge` keeps one, re-hash at every bump |
