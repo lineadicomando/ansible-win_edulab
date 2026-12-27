@@ -232,6 +232,13 @@ Tests that do not revert: [`tests/README.md`](../tests/README.md#tests-1).
 Rebuild rather than patch when the baseline itself must change (new Windows build,
 another account) and at evaluation expiry.
 
+The snapshot carries the whole domain XML, so a revert also restores memory and vCPUs.
+To change them without a rebuild: `virsh snapshot-dumpxml --security-info <domain>
+baseline > f.xml`, edit it, `virsh snapshot-delete <domain> baseline --metadata`,
+`virsh snapshot-create <domain> f.xml --redefine --current` (a plain `--redefine` over
+the existing snapshot is refused), then `setmaxmem`/`setmem --config`. No disk is
+touched.
+
 ### Known behaviour
 
 - **Shutdown**: a Windows VM may ignore ACPI `virsh shutdown` (lock screen, or a black

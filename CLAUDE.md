@@ -59,6 +59,12 @@ of branch and tag, then the pin here; collection pushed, both trees clean): skil
 `win-workman-pkg-update`. A change to `mcp/runlog.py` is copied byte-identical to the
 collection's in the same session.
 
+CI (`lint.yml`) runs on both remotes after a push: `origin` (Gitea, `tea actions runs
+list --repo source/<repo>`; conclusion via `tea api --login cmdln
+/repos/source/<repo>/actions/runs`) and the GitHub mirror (`gh run list -R
+lineadicomando/<repo>`). A failure within ~20 s is the Galaxy install step, not the
+lint: rerun once Galaxy answers.
+
 ## 6. local/ for one-off files
 
 `local/` is gitignored: one-off diagnostics and workstation files (`local/test_vms.yaml`,
