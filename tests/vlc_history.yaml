@@ -1,5 +1,5 @@
 ---
-# Test for vlc-history-rm and vlc-history-on/off: the recent media of every
+# Test for vlc-history-rm, vlc-history-on/off and vlc-data-rm: the recent media of every
 # profile is removed, nothing else, and recording is turned off and on.
 #
 #   ansible-playbook tests/vlc_history.yaml
@@ -20,6 +20,10 @@
 #      leaves qt-recentplay-filter alone
 #   4. history-off again changes nothing
 #   5. history-on sets qt-recentplay=1 in the same files
+#   6. data-rm, with everything seeded again: no VLC folder left, except a vlcrc with
+#      the setting alone for the user who had history off; Recent and jump list as in
+#      1; the Default profile as it was
+#   7. data-rm again changes nothing
 # Every step asserts its outcome, so a green run is a passing test. VLC itself
 # honouring the setting is checked by hand: log on, play a file, look at
 # vlc-qt-interface.ini.
@@ -72,7 +76,7 @@
         ansible_become_password: "{{ vlc_test_password }}"
 
     - name: Seed VLC history in both profiles
-      ansible.windows.win_powershell:
+      ansible.windows.win_powershell: &vlc_test_seed
         parameters:
           Users: ["{{ ansible_user }}", "{{ vlc_test_user }}"]
           Root: "{{ vlc_test_root }}"
@@ -156,7 +160,9 @@
             $out += [pscustomobject]@{
               User = $u
               Ini = @(Get-Content -LiteralPath "$roaming\vlc\vlc-qt-interface.ini" -ErrorAction SilentlyContinue)
-              Links = @(Get-ChildItem -LiteralPath $recent -Filter *.lnk -File -Force | Sort-Object Name | ForEach-Object Name)
+              # Only those seeded: a desktop logon adds shortcuts of its own
+              Links = @(Get-ChildItem -LiteralPath $recent -Filter *.lnk -File -Force | Sort-Object Name | ForEach-Object Name |
+                Where-Object { $_ -in 'one two.lnk', 'a,b.lnk', 'Media.lnk', 'Folder.lnk', 'keep.lnk', 'Other.lnk' })
               JumpLists = @(Get-ChildItem -LiteralPath "$recent\AutomaticDestinations" -Filter '*.automaticDestinations-ms' -File |
                 Where-Object { $_.BaseName -in 'faef7def55a1d4b', '0123456789abcdef' } | ForEach-Object BaseName)
               Rc = @(Get-Content -LiteralPath "$roaming\vlc\vlcrc" -ErrorAction SilentlyContinue)
@@ -265,3 +271,78 @@
           - "'qt-recentplay=1' in rcs[vlc_test_user]"
           - "'#qt-recentplay-filter=' in rcs[vlc_test_user]"
         fail_msg: "{{ rcs | to_json }}"
+
+    - name: Seed VLC history again
+      ansible.windows.win_powershell: *vlc_test_seed
+
+    # The test user has history off among other settings, the Ansible account on
+    - name: Seed the rest of VLC's data
+      ansible.windows.win_powershell:
+        parameters:
+          Users: ["{{ ansible_user }}", "{{ vlc_test_user }}"]
+        script: |
+          param([string[]]$Users)
+          foreach ($u in $Users) {
+            $dir = Join-Path (Get-CimInstance Win32_UserProfile | Where-Object { $_.LocalPath -match "\\$u$" }).LocalPath 'AppData\Roaming\vlc'
+            New-Item -ItemType Directory -Path "$dir\art\artistalbum\x" -Force | Out-Null
+            Set-Content -LiteralPath "$dir\art\artistalbum\x\art.jpg", "$dir\ml.xspf" -Value 'x'
+            if ($u -eq $Users[1]) {
+              Set-Content -LiteralPath "$dir\vlcrc" -Value '[core]', 'volume-save=0', '[qt]', 'qt-recentplay=0', 'qt-continue=1'
+            }
+          }
+
+    - name: Reset VLC user data
+      ansible.builtin.include_role:
+        name: lineadicomando.win_workman.dispatcher
+      vars:
+        win_workman_tasks: [vlc-data-rm]
+
+    - name: Read what data-rm left
+      ansible.windows.win_powershell: *vlc_test_read
+      register: vlc_test_after_data
+
+    - name: List VLC's folders
+      ansible.windows.win_powershell: &vlc_test_files
+        parameters:
+          Users: ["{{ ansible_user }}", "{{ vlc_test_user }}"]
+        script: |
+          param([string[]]$Users)
+          $Ansible.Changed = $false
+          $out = [ordered]@{}
+          foreach ($u in $Users) {
+            $dir = Join-Path (Get-CimInstance Win32_UserProfile | Where-Object { $_.LocalPath -match "\\$u$" }).LocalPath 'AppData\Roaming\vlc'
+            $out[$u] = if (Test-Path -LiteralPath $dir) { @(Get-ChildItem -LiteralPath $dir -Recurse -Force | ForEach-Object Name) -join ',' } else { 'absent' }
+          }
+          $Ansible.Result = $out
+      register: vlc_test_files_data
+
+    - name: Check what data-rm left
+      vars:
+        rows: "{{ vlc_test_after_data.result | rejectattr('User', 'eq', 'Default') | list }}"
+        rcs: "{{ vlc_test_after_data.result | items2dict(key_name='User', value_name='Rc') }}"
+      ansible.builtin.assert:
+        that:
+          - vlc_test_files_data.result[ansible_user] == 'absent'
+          - vlc_test_files_data.result[vlc_test_user] == 'vlcrc'
+          - rcs[vlc_test_user] == ['[qt]', 'qt-recentplay=0']
+          - rcs['Default'] == ['[qt]', 'qt-recentplay=1']
+          - rows | rejectattr('Links', 'eq', ['keep.lnk', 'Other.lnk']) | list == []
+          - rows | rejectattr('JumpLists', 'eq', ['0123456789abcdef']) | list == []
+        fail_msg: "{{ vlc_test_files_data.result | to_json }} {{ vlc_test_after_data.result | to_json }}"
+
+    - name: Reset VLC user data again
+      ansible.builtin.include_role:
+        name: lineadicomando.win_workman.dispatcher
+      vars:
+        win_workman_tasks: [vlc-data-rm]
+
+    - name: List VLC's folders after the second data-rm
+      ansible.windows.win_powershell: *vlc_test_files
+      register: vlc_test_files_again
+
+    - name: Check that the second data-rm changed nothing
+      ansible.builtin.assert:
+        that:
+          - win_workman_vlc_rm_history_result is not changed
+          - win_workman_vlc_data.result | length == 0
+          - vlc_test_files_again.result == vlc_test_files_data.result

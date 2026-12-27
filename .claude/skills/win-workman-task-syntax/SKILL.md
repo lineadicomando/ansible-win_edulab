@@ -37,7 +37,7 @@ traps on the role page `docs/roles/{catalog,management,core}/<role>.md`. Worth k
 - Naming: an action on the package is a verb (`on`, `off`, `noupdate`); on users' data
   it is the object, then the verb: `chrome|edge|firefox-profile-rm`,
   `chrome|edge|firefox-privacy-on|off`, `vlc-history-on|off|rm`,
-  `libreoffice-history-on|off|rm`, `libreoffice-data-rm`, `wallpaper-history-rm`. A new
+  `libreoffice-history-on|off|rm`, `libreoffice-data-rm`, `vlc-data-rm`, `wallpaper-history-rm`. A new
   role follows it.
 
 ## Per-user: `<schema>-usr-<verb>[-<target>[+<target>…]]`

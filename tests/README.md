@@ -41,7 +41,7 @@ Host variable: `vm_host` unless noted; default host in brackets.
 | `autologon_logon.yaml` | `autologon-logon`: logon at the logon screen and over another user, idempotent, refusals, wrong password, legal notice, a kept `autologon-on`; local test user | [teacher] |
 | `web_lock.yaml` | `web_lock`: Internet cut by address and name, lab network and DNS kept, allowed address, refusals, firewall given back | [student01] |
 | `recent_items.yaml` | `recent_items-off/on`: documents recorded or not, by 64-bit and 32-bit programs; idempotent. No snapshot; the Ansible account logged on at the console | [student01] |
-| `vlc_history.yaml` | `vlc-history-rm` (two profiles, idempotent), `vlc-history-off/on` (`vlcrc`, Default profile) | [student01] |
+| `vlc_history.yaml` | `vlc-history-rm` (two profiles, idempotent), `vlc-history-off/on` (`vlcrc`, Default profile), `vlc-data-rm` (history off kept) | [student01] |
 | `autoshutdown.yaml` | `autoshutdown`: validation, schedules, off; fires daily/weekly, not on other days (one scenario per host, three cover all) | `test_hosts` [teacher] |
 | `autoshutdown_nouser.yaml` | `autoshutdown` in `nouser` mode: script directory ACL, idempotent; the task keeps the host on with an Active or Disconnected session, shuts it down with none; `info` log, `off`. No revert | [teacher] |
 | `w32time.yaml` | `w32time` on a workgroup host; `-e w32time_test=domain` on a joined host: hierarchy, `ntp` override, policy, `dc_no_ntp`, `dc_not_found`, `secure_channel`. Includes `w32time_shift.yaml` | `test_host` [teacher]; DC for `domain` |
